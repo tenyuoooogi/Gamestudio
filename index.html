@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>一発勝負スナイパー</title>
+<meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<style>
+:root{--ink:#f4efe2;--panel:rgba(24,32,36,.6);--fire:#d8412f}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;background:#1c272c;color:var(--ink);font-family:"Chakra Petch",system-ui,sans-serif;touch-action:none}
+canvas{position:fixed;inset:0;display:block}
+#g{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+#g.rot{--t:0px;--b:0px;--l:env(safe-area-inset-top,0px);--r:env(safe-area-inset-bottom,0px)}
+#top{position:fixed;top:calc(var(--t) + 8px);left:8px;right:8px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}
+#score{font-size:22px;font-weight:700}#status{font-size:13px}
+#msg{position:fixed;top:30%;left:0;right:0;text-align:center;font-size:34px;font-weight:700;pointer-events:none;text-shadow:0 2px 8px #000}
+#aim{position:fixed;left:50%;top:50%;width:150px;height:150px;transform:translate(-50%,-50%);pointer-events:none}
+#pad,#fire{position:fixed;bottom:calc(var(--b) + 18px);touch-action:none}
+.act{position:fixed;width:62px;height:62px;border-radius:50%;border:2px solid var(--ink);background:var(--panel);color:var(--ink);font:700 12px inherit;touch-action:none}
+#jump{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 32px + var(--fs,92px))}
+#crouch{right:calc(var(--r) + 42px + var(--fs,92px));bottom:calc(var(--b) + 18px)}
+#crouch.on{background:var(--ink);color:#1c272c}
+#scopeBtn{right:calc(var(--r) + 42px + var(--fs,92px));bottom:calc(var(--b) + 32px + var(--fs,92px))}
+#decoy{right:calc(var(--r) + 118px + var(--fs,92px));bottom:calc(var(--b) + 18px)}
+#scopeBtn.on{background:var(--ink);color:#1c272c}.act:disabled{opacity:.35}
+#lens{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0 38vmin,#000 39vmin);display:none}
+#dir{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;display:none}
+#dir span{position:absolute;left:-20px;top:-118px;width:40px;text-align:center;font-size:38px;color:#ff3b2f;text-shadow:0 0 6px #000}
+#sonar{font-size:12px;margin-top:3px}
+#lobby{position:fixed;inset:0;background:rgba(20,28,32,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px;z-index:20}
+#lobby[hidden]{display:none}
+#lobby button,#lobby input{font:700 16px inherit;padding:10px 18px;border-radius:8px;border:1px solid var(--ink);background:var(--panel);color:var(--ink)}
+#lobby input{width:170px;text-align:center;user-select:text;-webkit-user-select:text}
+#code{font-size:34px;font-weight:700;letter-spacing:4px}
+#gear{position:fixed;top:calc(var(--t) + 8px);right:calc(var(--r) + 10px)}
+#gear,#panel button{font:700 13px inherit;color:var(--ink);background:var(--panel);border:1px solid var(--ink);border-radius:8px;padding:6px 12px}
+#panel{position:fixed;top:calc(var(--t) + 46px);left:calc(var(--l) + 10px);background:#1c272c;border:1px solid var(--ink);border-radius:10px;padding:10px;font-size:13px;line-height:3;text-align:right}
+#panel[hidden]{display:none}
+#g.edit #pad,#g.edit #fire,#g.edit .act{background:#3d7ea6;opacity:.85}
+#g.edit .sel{background:#e0a526!important;opacity:1}
+#pad{left:calc(var(--l) + 18px);width:var(--ps,144px);height:var(--ps,144px);background:var(--panel);clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}
+#pad span{position:absolute;font-size:18px;transform:translate(-50%,-50%);pointer-events:none}
+#fire{right:calc(var(--r) + 28px);width:var(--fs,92px);height:var(--fs,92px);border-radius:50%;border:3px solid var(--ink);background:var(--fire);color:var(--ink);font:700 22px inherit}
+#fire:disabled{background:var(--panel)}
+#modes{margin-top:4px}#modes button{pointer-events:auto;font:700 12px inherit;color:var(--ink);background:var(--panel);border:1px solid var(--ink);border-radius:14px;padding:5px 12px;margin:0 3px}#modes button.on{background:var(--ink);color:#1c272c}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="g">
+<div id="lens"></div><div id="dir"><span>▲</span></div><div id="top"><div id="score">練習中</div><div id="status">接続しています…</div><div id="modes"><button data-m="0">一発勝負</button><button data-m="1">10回復活</button><button id="mapBtn"></button></div><div id="sonar"></div></div>
+<svg id="aim" viewBox="-75 -75 150 150" fill="none" stroke="#000" stroke-width="1.5">
+<circle r="60"/><path d="M-72 0H-8M8 0H72M0-72V-8M0 8V72"/><circle r="1.8" fill="#f22" stroke="none"/></svg>
+<div id="msg"></div><div id="flash"></div>
+<div id="pad"><span style="left:50%;top:16%">▲</span><span style="left:50%;top:84%">▼</span><span style="left:16%;top:50%">◀</span><span style="left:84%;top:50%">▶</span></div>
+<button id="fire">撃つ</button>
+<button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button>
+<button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
+<div id="lobby"><h2>一発勝負スナイパー</h2><button id="host">部屋を作る</button>
+<div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
+<div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じて練習する</button></div>
+<button id="gear">設定</button>
+<div id="panel" hidden>ボタンをドラッグで移動<br>選んだボタンの大きさ <button data-d="-10">−</button> <button data-d="10">＋</button><br><button data-d="0">元に戻す</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const W=30,L=50;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9fb8c4);scene.fog=new THREE.Fog(0x9fb8c4,30,75);
+const cam=new THREE.PerspectiveCamera(65,1,.1,100);cam.rotation.order='YXZ';
+const gl=new THREE.WebGLRenderer({antialias:true});gl.setPixelRatio(Math.min(devicePixelRatio,2));$('g').prepend(gl.domElement);
+let rot=false,vw=1;
+const P=e=>rot?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY};
+function resize(){
+  rot=innerHeight>innerWidth&&matchMedia('(pointer:coarse)').matches;
+  vw=rot?innerHeight:innerWidth;const vh=rot?innerWidth:innerHeight,g=$('g');
+  g.classList.toggle('rot',rot);g.style.width=vw+'px';g.style.height=vh+'px';
+  g.style.transform=rot?`translateX(${innerWidth}px) rotate(90deg)`:'none';
+  gl.setSize(vw,vh);cam.aspect=vw/vh;cam.updateProjectionMatrix();
+}
+addEventListener('resize',resize);resize();
+scene.add(new THREE.HemisphereLight(0xffffff,0x5a5040,.85));
+const sun=new THREE.DirectionalLight(0xfff0d0,.55);sun.position.set(10,20,6);scene.add(sun);
+const solids=[],blocks=[];
+function box(x,z,w,d,h,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,h/2,z);scene.add(m);solids.push(m);blocks.push({x,z,w:w/2,d:d/2})}
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,L),new THREE.MeshLambertMaterial({color:0x8c8467}));floor.rotation.x=-Math.PI/2;scene.add(floor);solids.push(floor);
+scene.add(new THREE.GridHelper(L,25,0x6f6950,0x7b7459));
+box(0,-L/2-.5,W+2,1,4,0x56616a);box(0,L/2+.5,W+2,1,4,0x56616a);box(-W/2-.5,0,1,L,4,0x66717a);box(W/2+.5,0,1,L,4,0x66717a);
+// どのマップも中心対称にして両者を公平にする
+const BASE=[solids.length,blocks.length];
+const RED=0xa4553c,SAND=0xb89a62,GREEN=0x6d7f55,GRAY=0x56616a,WOOD=0x6b4a2f;
+const MAPS=[
+ {name:'市街地',floor:0x8c8467,list:[[0,0,8,2,3,RED],[-10,6,4,4,2.4,SAND],[7,9,6,1.5,1.3,GREEN],[-4,14,2,2,3,RED],[11,17,3,3,2.4,SAND],[-12,18,3,1.5,1.3,GREEN],[3,19,5,1,2.4,GRAY]]},
+ {name:'倉庫',floor:0x6f7276,list:[[0,0,3,3,3,WOOD],[-7,5,1.2,10,3,GRAY],[7,12,1.2,8,3,GRAY],[0,10,6,1.2,1.3,WOOD],[-12,15,4,1.5,1.3,WOOD],[11,2,4,4,1.3,WOOD],[1,18,4,1,3,GRAY]]},
+ {name:'草原',floor:0x77904f,list:[[0,0,10,1,1.3,SAND],[-8,5,2,2,1.2,GRAY],[9,8,3,2,1.2,GREEN],[-3,12,1,1,4,WOOD],[5,16,1,1,4,WOOD],[-11,15,4,1,1.2,GREEN],[0,18,3,1,1.2,GREEN],[12,-2,1,1,4,WOOD]]}
+];
+let map=0;
+function loadMap(i){
+  map=MAPS[i]?i:0;
+  solids.splice(BASE[0]).forEach(m=>scene.remove(m));blocks.length=BASE[1];
+  MAPS[map].list.forEach(([x,z,w,d,h,c])=>{box(x,z,w,d,h,c);if(x||z)box(-x,-z,w,d,h,c)});
+  floor.material.color.set(MAPS[map].floor);
+}
+loadMap(0);
+const enemy=new THREE.Group();
+function part(g,y,c){const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:c}));m.position.y=y;enemy.add(m)}
+part(new THREE.BoxGeometry(.75,1.45,.45),.73,0x33403a);part(new THREE.SphereGeometry(.24,12,10),1.7,0xd9a577);
+const gun=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,1.1),new THREE.MeshLambertMaterial({color:0x111111}));gun.position.set(.3,1.25,-.5);enemy.add(gun);scene.add(enemy);
+function copy(){const g=enemy.clone();g.children.forEach(m=>m.material=m.material.clone());g.visible=false;scene.add(g);return g}
+const myDecoy=copy(),foeDecoy=copy();
+const marker=new THREE.Mesh(new THREE.SphereGeometry(.5,12,10),new THREE.MeshBasicMaterial({color:0xff2a2a,depthTest:false,fog:false}));marker.renderOrder=9;marker.visible=false;scene.add(marker);
+let decoy=null,used=false,scoped=false,dh=null,seenDh=0,markT=0;
+const tracer=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffe27a}));tracer.frustumCulled=false;tracer.visible=false;scene.add(tracer);
+
+const me={x:0,z:22,yaw:0,pitch:0,y:0,eye:1.6};
+let vy=0,crouch=false;
+function jump(){if(dead||over||full||me.y>0)return;crouch=false;vy=5}
+function squat(){if(!dead&&!over&&!full&&me.y===0)crouch=!crouch}
+$('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+$('crouch').addEventListener('pointerdown',e=>{e.preventDefault();squat()});
+let layout={},editing=false,sel=null,drag=null;
+try{layout=JSON.parse(localStorage.getItem('layout'))||{}}catch(e){}
+const IDS=['pad','fire','jump','crouch','scopeBtn','decoy'];
+// 十字キー以外は画面の右半分に収める。x,y は中心の位置(画面に対する割合)
+function place(){
+  const g=$('g'),gw=g.clientWidth,gh=g.clientHeight;
+  IDS.forEach(id=>{
+    const el=$(id),p=layout[id];
+    if(!p){el.style.cssText='';return}
+    const s=Math.min(p.s,gw/2,gh),min=id==='pad'?0:gw/2;
+    Object.assign(el.style,{width:s+'px',height:s+'px',right:'auto',bottom:'auto',left:Math.max(min,Math.min(gw-s,p.x*gw-s/2))+'px',top:Math.max(0,Math.min(gh-s,p.y*gh-s/2))+'px'});
+  });
+}
+function save(){try{localStorage.setItem('layout',JSON.stringify(layout))}catch(e){}}
+function entry(id){const el=$(id),g=$('g');return layout[id]||(layout[id]={s:el.offsetWidth,x:(el.offsetLeft+el.offsetWidth/2)/g.clientWidth,y:(el.offsetTop+el.offsetHeight/2)/g.clientHeight})}
+function select(id){sel=id;IDS.forEach(i=>$(i).classList.toggle('sel',i===id))}
+$('gear').onclick=()=>{editing=!editing;$('panel').hidden=!editing;$('g').classList.toggle('edit',editing);$('gear').textContent=editing?'完了':'設定';drag=null;select(null)};
+$('g').addEventListener('pointerdown',e=>{
+  const el=e.target.closest('#pad,#fire,.act');if(!editing||!el)return;
+  e.stopPropagation();e.preventDefault();select(el.id);el.setPointerCapture(e.pointerId);
+  const p=entry(el.id),q=P(e),g=$('g');drag={id:e.pointerId,p,dx:p.x*g.clientWidth-q.x,dy:p.y*g.clientHeight-q.y};
+},true);
+$('g').addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const q=P(e),g=$('g');drag.p.x=(q.x+drag.dx)/g.clientWidth;drag.p.y=(q.y+drag.dy)/g.clientHeight;place();
+});
+const drop=()=>{if(drag){const el=$(sel),g=$('g');drag.p.x=(el.offsetLeft+el.offsetWidth/2)/g.clientWidth;drag.p.y=(el.offsetTop+el.offsetHeight/2)/g.clientHeight;drag=null;save()}};
+$('g').addEventListener('pointerup',drop);$('g').addEventListener('pointercancel',drop);
+document.querySelectorAll('#panel button').forEach(b=>b.onclick=()=>{
+  const d=+b.dataset.d;
+  if(!d){layout={};select(null)}else if(sel){const p=entry(sel);p.s=Math.max(48,Math.min(220,p.s+d))}
+  place();save();
+});
+addEventListener('resize',place);
+place();
+let joined=Date.now();
+let room=null,myId='me',opp=null,oppId=null,idx=0,round=0,over=false,kill=null,full=false;
+let mode=0,deaths=0,dead=false,inv=0,seq=joined,seenKill=0,prevOd=0;
+let wins=0,losses=0,cool=0,shotN=0,shot=null,seenShot=0,msgT=0,sent=0;
+function say(t,ms){$('msg').textContent=t;msgT=ms?performance.now()+ms:Infinity}
+const lives=()=>mode?11:1;
+const od=()=>opp&&opp.r===round?+opp.d||0:0;
+const myState=()=>dead?1:performance.now()<inv?2:0;
+function resetGear(){decoy=null;used=scoped=false;marker.visible=false}
+function newRound(){resetGear();const sx=[-9,0,9][round%3],s=idx?-1:1;me.x=sx*s;me.z=22*s;me.yaw=idx?Math.PI:0;me.pitch=0;over=dead=false;deaths=prevOd=0;inv=0;me.y=vy=0;crouch=false;say('',1)}
+// 相手から遠く、相手の目線から体が全部隠れる場所を選ぶ
+function hidden(x,z){
+  const eye=new THREE.Vector3(+opp.x||0,1.6,+opp.z||0),dx=z-eye.z,dz=eye.x-x,len=Math.hypot(dx,dz)||1;
+  return [-.4,0,.4].every(o=>[.5,1.2,1.9].every(y=>{
+    const v=new THREE.Vector3(x+dx/len*o,y,z+dz/len*o).sub(eye),d=v.length();
+    ray.set(eye,v.normalize());const h=ray.intersectObjects(solids)[0];return h&&h.distance<d-.05}));
+}
+function respawn(){
+  if(opp){
+    scene.updateMatrixWorld();
+    const all=[];for(let x=-13.5;x<=13.5;x+=1.5)for(let z=-23.5;z<=23.5;z+=1.5)if(free(x,z))all.push({x,z,d:Math.hypot(x-opp.x,z-opp.z)});
+    const safe=all.filter(c=>hidden(c.x,c.z));
+    let list=safe.filter(c=>c.d>=18);
+    if(!list.length)list=safe.sort((a,b)=>b.d-a.d).slice(0,5);
+    if(!list.length)list=all.sort((a,b)=>b.d-a.d).slice(0,5);
+    const c=list[Math.random()*list.length|0];
+    me.x=c.x;me.z=c.z;me.yaw=Math.atan2(c.x-opp.x,c.z-opp.z);me.pitch=0;
+  }
+  resetGear();dead=false;me.y=vy=0;crouch=false;inv=performance.now()+500;say('無敵',500);push();
+}
+function placeDecoy(){if(used||dead||over||full||me.y>0)return;used=true;decoy=[+me.x.toFixed(2),+me.z.toFixed(2),+me.yaw.toFixed(2),crouch?.65:1,round,++seq];say('デコイを置いた',900);push()}
+function toggleScope(){if(!dead&&!over&&!full)scoped=!scoped}
+$('decoy').addEventListener('pointerdown',e=>{e.preventDefault();placeDecoy()});
+$('scopeBtn').addEventListener('pointerdown',e=>{e.preventDefault();toggleScope()});
+$('mapBtn').addEventListener('pointerdown',()=>{if(idx||full)return;loadMap((map+1)%MAPS.length);round++;wins=losses=0;newRound();push()});
+function showDecoy(g,d,show){g.visible=!!(show&&Array.isArray(d)&&d[4]===round);if(g.visible){g.position.set(+d[0]||0,0,+d[1]||0);g.rotation.y=+d[2]||0;g.scale.y=+d[3]||1}}
+function setMode(m){if(idx||full||m===mode)return;mode=m;round++;wins=losses=0;newRound();push()}
+document.querySelectorAll('#modes button').forEach(b=>b.addEventListener('pointerdown',()=>setMode(+b.dataset.m)));
+function push(){if(room)room.presence({j:joined,mp:map,dc:decoy,dh:dh,m:mode,d:deaths,s:myState(),r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),k:kill,f:shot,y:+me.y.toFixed(2),c:crouch?1:0}).catch(()=>{})}
+
+function peers(list){
+  const ps=list.filter(p=>p.kind==='viewer'&&p.presence&&p.presence.j).sort((a,b)=>a.presence.j-b.presence.j||(a.peer<b.peer?-1:1));
+  const i=ps.findIndex(p=>p.sameTab);if(i<0)return;
+  myId=ps[i].peer;full=i>1;
+  const o=!full&&ps[i?0:1];
+  if(!o){opp=null;if(oppId){oppId=null;idx=0;wins=losses=0;newRound()};return}
+  opp=o.presence;
+  if(o.peer!==oppId){oppId=o.peer;idx=i;wins=losses=0;round=Math.max(round,+opp.r||0)+(i?0:1);seenShot=opp.f?opp.f.n:0;seenKill=opp.k?opp.k.n:0;seenDh=opp.dh?opp.dh.n:0;if(i){mode=+opp.m||0;loadMap(+opp.mp||0)}newRound();say('対戦開始',1500)}
+}
+function rules(){
+  if(!opp)return;
+  if(idx&&(+opp.m||0)!==mode){mode=+opp.m||0;wins=losses=0}
+  if(idx&&(+opp.mp||0)!==map){loadMap(+opp.mp||0);wins=losses=0}
+  if(opp.r>round){round=opp.r;newRound()}
+  const h=opp.dh;
+  if(h&&h.n!==seenDh){seenDh=h.n;if(h.r===round&&decoy&&h.id===decoy[5]){decoy=null;marker.position.set(+opp.x||0,2.3,+opp.z||0);marker.visible=true;markT=performance.now()+2000;say('デコイが撃たれた!',1500);push()}}
+  const k=opp.k;
+  if(k&&k.n!==seenKill){
+    seenKill=k.n;
+    if(k.r===round&&k.v===myId&&k.l===deaths&&!dead&&performance.now()>inv&&deaths<lives()){
+      deaths++;dead=true;say('撃たれた');push();
+      const r=round;if(deaths<lives())setTimeout(()=>{if(r===round&&!over)respawn()},1000);
+    }
+  }
+  if(over)return;
+  if(od()>prevOd){prevOd=od();if(od()<lives())say('命中',900)}
+  if(deaths<lives()&&od()<lives())return;
+  over=true;const r=round;
+  setTimeout(()=>{
+    if(round!==r)return;
+    const lost=deaths>=lives(),won=od()>=lives();
+    if(won&&lost)say('相打ち');else if(won){wins++;say('勝利')}else{losses++;say('敗北')}
+    setTimeout(()=>{if(round===r){round++;newRound()}},3000);
+  },400);
+}
+
+const ray=new THREE.Raycaster();
+function fire(){
+  const now=performance.now();if(over||full||dead||now<cool)return;
+  cool=now+1500;$('flash').style.opacity=.7;setTimeout(()=>$('flash').style.opacity=0,70);
+  scene.updateMatrixWorld();ray.setFromCamera({x:0,y:0},cam);
+  const h=ray.intersectObjects([...solids,enemy,...(foeDecoy.visible?[foeDecoy]:[])],true)[0];
+  if(h&&h.object.parent===foeDecoy){dh={n:++seq,r:round,id:opp.dc[5]};foeDecoy.visible=false;say('デコイだった!',1200)}
+  const hit=h&&h.object.parent===enemy&&enemy.visible;
+  const end=h?h.point:ray.ray.at(60,new THREE.Vector3());
+  shot={n:++shotN,a:[me.x,me.y+me.eye-.2,me.z],b:[end.x,end.y,end.z].map(v=>+v.toFixed(1))};
+  if(hit&&opp){if(opp.r===round&&!opp.s)kill={n:++seq,r:round,v:oppId,l:od()}}else if(hit)say('命中',900);
+  me.pitch=Math.min(1,me.pitch+.035);push();
+}
+$('fire').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+
+let mx=0,my=0,padId=null,lookId=null,lx=0,ly=0;
+const pad=$('pad');
+function padMove(e){const r=pad.getBoundingClientRect();const dx=(e.clientX-r.left)/r.width*2-1,dy=(e.clientY-r.top)/r.height*2-1;mx=rot?dy:dx;my=rot?-dx:dy;const d=Math.hypot(mx,my);if(d<.15)mx=my=0;else{mx/=d;my/=d}}
+pad.onpointerdown=e=>{padId=e.pointerId;pad.setPointerCapture(padId);padMove(e)};
+pad.onpointermove=e=>{if(e.pointerId===padId)padMove(e)};
+pad.onpointerup=pad.onpointercancel=e=>{if(e.pointerId===padId){padId=null;mx=my=0}};
+const cv=gl.domElement;
+cv.onpointerdown=e=>{const p=P(e);if(p.x>vw*.4&&lookId===null){lookId=e.pointerId;cv.setPointerCapture(lookId);lx=p.x;ly=p.y}};
+cv.onpointermove=e=>{if(e.pointerId!==lookId)return;const p=P(e);const z=cam.fov/65;me.yaw-=(p.x-lx)*.0045*z;me.pitch=Math.max(-1,Math.min(1,me.pitch-(p.y-ly)*.0035*z));lx=p.x;ly=p.y};
+cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerId===lookId)lookId=null};
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=1;if(!e.repeat&&e.code==='KeyV')jump();if(!e.repeat&&e.code==='KeyC')squat();if(!e.repeat&&e.code==='KeyQ')toggleScope();if(!e.repeat&&e.code==='KeyE')placeDecoy();if(e.code==='Space'){e.preventDefault();fire()}});
+addEventListener('keyup',e=>keys[e.code]=0);
+
+const free=(x,z)=>!blocks.some(b=>Math.abs(x-b.x)<b.w+.4&&Math.abs(z-b.z)<b.d+.4);
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  rules();
+  if(!over&&!full&&!dead){
+    let x=mx+(keys.KeyD|0)-(keys.KeyA|0),y=my+(keys.KeyS|0)-(keys.KeyW|0);
+    const d=Math.max(1,Math.hypot(x,y)),s=(crouch?2.5:5)*(scoped?.5:1)*dt/d,c=Math.cos(me.yaw),n=Math.sin(me.yaw);
+    const nx=me.x+(x*c+y*n)*s,nz=me.z+(y*c-x*n)*s;
+    if(free(nx,me.z))me.x=nx;if(free(me.x,nz))me.z=nz;
+  }
+  if(me.y>0||vy>0){vy-=14*dt;me.y=Math.max(0,me.y+vy*dt);if(!me.y)vy=0}
+  me.eye+=((crouch?1:1.6)-me.eye)*Math.min(1,dt*14);
+  $('crouch').classList.toggle('on',crouch);
+  cam.position.set(me.x,me.y+me.eye,me.z);
+  if(dead||over)scoped=false;
+  const fov=cam.fov+((scoped?22:65)-cam.fov)*Math.min(1,dt*14);if(Math.abs(fov-cam.fov)>.01){cam.fov=fov;cam.updateProjectionMatrix()}
+  $('lens').style.display=scoped?'block':'none';$('scopeBtn').classList.toggle('on',scoped);
+  $('decoy').disabled=!editing&&used;$('mapBtn').textContent='マップ: '+MAPS[map].name;
+  showDecoy(myDecoy,decoy,decoy&&Math.hypot(me.x-decoy[0],me.z-decoy[1])>1);showDecoy(foeDecoy,opp&&opp.dc,opp&&!(dh&&dh.id===(opp.dc||[])[5]));
+  if(now>markT)marker.visible=false;
+  // 時計の30秒区切りに合わせるので、2人に同時に表示される
+  const left=30000-Date.now()%30000,ping=left>28000&&!over&&!dead&&!full;
+  $('dir').style.display=ping?'block':'none';
+  if(ping)$('dir').style.transform=`rotate(${Math.atan2(enemy.position.x-me.x,me.z-enemy.position.z)+me.yaw}rad)`;
+  $('sonar').textContent=full?'':ping?'相手の方向を表示中':`方向表示まで ${Math.ceil(left/1000)}秒`;cam.rotation.set(me.pitch,me.yaw,0);
+  if(opp){
+    enemy.visible=true;
+    const k=Math.min(1,dt*15);enemy.position.x+=((+opp.x||0)-enemy.position.x)*k;enemy.position.z+=((+opp.z||0)-enemy.position.z)*k;enemy.rotation.y=+opp.w||0;enemy.position.y=+opp.y||0;enemy.scale.y=opp.c?.65:1;
+    enemy.rotation.z=opp.r===round&&opp.s===1?1.5:0;
+    enemy.children.forEach(m=>{m.material.transparent=true;m.material.opacity=opp.s===2?.4:1});
+    const f=opp.f;
+    if(f&&f.n!==seenShot&&Array.isArray(f.a)&&Array.isArray(f.b)){seenShot=f.n;tracer.geometry.setFromPoints([new THREE.Vector3(...f.a),new THREE.Vector3(...f.b)]);tracer.visible=true;setTimeout(()=>tracer.visible=false,350)}
+  }else{enemy.visible=!full;enemy.position.set(Math.sin(now/1600)*7,0,7);enemy.rotation.set(0,Math.PI,0);enemy.scale.y=1}
+  $('fire').disabled=!editing&&(now<cool||over||full||dead);
+  if(now>msgT){$('msg').textContent='';msgT=Infinity}
+  $('score').textContent=opp?`あなた ${wins} - ${losses} 相手`:full?'満員':'練習中';
+  $('status').textContent=full?'2人が対戦中です。空くまでお待ちください':opp?(mode?`残り復活 あなた ${Math.max(0,10-deaths)}・相手 ${Math.max(0,10-od())}`:'1発当てれば勝ち')+(idx?'(モードは相手が選びます)':''):'練習中(相手はまだ接続していません)';
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',+b.dataset.m===mode));
+  if(now-sent>66){sent=now;push()}
+  gl.render(scene,cam);requestAnimationFrame(loop);
+}
+newRound();requestAnimationFrame(loop);
+// PeerJS で2台を直接つなぐ。部屋を作った側が j=1(モードとマップを選ぶ側)
+const PREFIX='ippatsu-sniper-';
+let net=null,conn=null,heard=0;
+const note=t=>$('note').textContent=t;
+const mine=()=>({peer:net.id,sameTab:true,kind:'viewer',presence:{j:joined}});
+function lost(c){if(c!==conn)return;conn=null;room=null;peers([mine()]);opp=null;say('接続が切れました',2500)}
+function wire(c){
+  conn=c;heard=Date.now();
+  c.on('open',()=>{room={presence:d=>{if(c.open)c.send(d);return Promise.resolve()}};$('lobby').hidden=true;push()});
+  c.on('data',d=>{
+    if(c!==conn||!d)return;
+    if(d.full){note('この部屋は満員です');$('lobby').hidden=false;conn=null;room=null;c.close();return}
+    heard=Date.now();peers([mine(),{peer:c.peer,kind:'viewer',presence:d}]);
+  });
+  c.on('close',()=>lost(c));c.on('error',()=>lost(c));
+}
+setInterval(()=>{if(conn&&Date.now()-heard>15000){const c=conn;lost(c);c.close()}},2000);
+function start(isHost,code){
+  if(!window.Peer){note('通信の読み込みに失敗しました。再読み込みしてください');return}
+  if(net)net.destroy();conn=null;room=null;joined=isHost?1:2;
+  note('接続中…');$('code').textContent='';$('copy').hidden=true;
+  const p=net=isHost?new Peer(PREFIX+code):new Peer();
+  p.on('open',()=>{
+    if(p!==net)return;
+    if(isHost){$('code').textContent=code;$('copy').hidden=false;note('相手を待っています。この画面のままにしてください');return}
+    if(conn)return;
+    wire(p.connect(PREFIX+code));
+    setTimeout(()=>{if(p===net&&!room)note('つながりません。合言葉か、回線(Wi-Fiと携帯回線の切替)を確認してください')},12000);
+  });
+  p.on('connection',c=>{
+    if(!isHost)return;
+    if(conn&&conn.open){c.on('open',()=>{c.send({full:true});setTimeout(()=>c.close(),500)});return}
+    wire(c);
+  });
+  p.on('disconnected',()=>{if(p===net&&!p.destroyed)p.reconnect()});
+  p.on('error',e=>{
+    if(p!==net)return;
+    if(e.type==='unavailable-id')start(true,newCode());
+    else if(e.type==='peer-unavailable')note('その合言葉の部屋が見つかりません');
+    else note('接続エラー: '+e.type);
+  });
+}
+const newCode=()=>String(100000+Math.random()*900000|0);
+$('host').onclick=()=>start(true,newCode());
+$('join').onclick=()=>{const c=$('num').value.trim();if(/^\d{6}$/.test(c))start(false,c);else note('6桁の数字を入れてください')};
+$('solo').onclick=()=>$('lobby').hidden=true;
+$('copy').onclick=()=>{const url=location.href.split('#')[0]+'#'+$('code').textContent;navigator.clipboard.writeText(url).then(()=>note('コピーしました。相手に送ってください'),()=>note(url))};
+const invited=location.hash.slice(1);
+if(/^\d{6}$/.test(invited)){$('num').value=invited;start(false,invited)}
+</script>
+</body>
+</html>
