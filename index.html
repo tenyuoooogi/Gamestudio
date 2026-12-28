@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v11</title>
+<title>一発勝負スナイパー v12</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -69,7 +69,7 @@ canvas{position:fixed;inset:0;display:block}
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
 <div id="teams" hidden></div><div id="killer"></div><div id="result" hidden></div>
-<div id="lobby"><h2>一発勝負スナイパー <small>v11</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v12</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -96,7 +96,7 @@ addEventListener('resize',resize);resize();
 scene.add(new THREE.HemisphereLight(0xffffff,0x5a5040,.85));
 const sun=new THREE.DirectionalLight(0xfff0d0,.55);sun.position.set(10,20,6);scene.add(sun);
 const solids=[],blocks=[];
-function box(x,z,w,d,h,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,h/2,z);scene.add(m);solids.push(m);blocks.push({x,z,w:w/2,d:d/2})}
+function box(x,z,w,d,h,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,h/2,z);scene.add(m);solids.push(m);blocks.push({x,z,w:w/2,d:d/2,h})}
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,L),new THREE.MeshLambertMaterial({color:0x8c8467}));floor.rotation.x=-Math.PI/2;scene.add(floor);solids.push(floor);
 const grid=new THREE.GridHelper(L,25,0x6f6950,0x7b7459);scene.add(grid);
 // どのマップも中心対称にして両者を公平にする
@@ -108,6 +108,14 @@ const MAPS=[
  {name:'草原',floor:0x77904f,list:[[0,0,10,1,1.3,SAND],[-8,5,2,2,1.2,GRAY],[9,8,3,2,1.2,GREEN],[-3,12,1,1,4,WOOD],[5,16,1,1,4,WOOD],[-11,15,4,1,1.2,GREEN],[0,18,3,1,1.2,GREEN],[12,-2,1,1,4,WOOD]]},
  {name:'荒野(バトロワ)',w:70,l:90,floor:0xa08a5c,list:[[0,0,6,6,4,RED],[-12,8,8,2,2.4,SAND],[14,6,2,10,3,GRAY],[5,18,5,5,3,WOOD],[-22,18,3,3,1.3,GREEN],[24,20,8,2,2.4,SAND],[-8,28,2,8,3,GRAY],[15,32,4,4,1.3,GREEN],[-24,33,6,2,2.4,RED],[0,34,7,1.5,1.3,SAND],[-28,4,2,8,3,WOOD],[28,38,2,2,4,WOOD],[-18,-4,3,3,4,WOOD]]}
 ];
+const CRATE=0xe0a94a;
+const addTo=(i,list)=>MAPS[i].list.push(...list);
+addTo(0,[[8,3,2,2,1,CRATE],[-12,10,2,2,1,CRATE]]);
+addTo(1,[[-3,6,2,2,1,CRATE],[4,15,2,2,1,CRATE]]);
+addTo(2,[[5,4,2,2,1,CRATE],[-6,15,2,2,1,CRATE]]);
+addTo(3,[[8,0,3,3,1,CRATE],[11,0,2,2,2,CRATE],[-6,10,3,3,1,CRATE],[18,14,4,4,1,CRATE],[18,18,3,3,2,CRATE],[-16,30,3,3,1,CRATE],[6,42,3,2,1,CRATE],[-28,22,3,3,1,CRATE],
+ [-10,-16,1.5,6,2.4,GRAY],[24,6,4,4,3,RED],[-20,9,5,1.5,2.4,SAND],[2,9,4,1.5,1.3,GREEN],[10,26,2,2,4,WOOD],[-2,21,5,1.5,2.4,GRAY],[22,28,1.5,6,2.4,GREEN],[-16,40,1.5,6,2.4,GRAY],
+ [28,10,5,1.5,1.3,GREEN],[-30,14,4,2,3,RED],[18,40,4,2,2.4,SAND],[-12,20,2,2,1.3,SAND],[30,-2,2,7,2.4,WOOD],[10,12,2,2,3,RED],[-6,36,5,2,3,WOOD],[20,-6,2,2,1.3,GREEN]]);
 let map=0;
 function loadMap(i){
   map=MAPS[i]?i:0;
@@ -131,8 +139,8 @@ const tracer=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMateri
 
 const me={x:0,z:22,yaw:0,pitch:0,y:0,eye:1.6};
 let vy=0,crouch=false;
-function jump(){if(dead||over||full||me.y>0)return;crouch=false;vy=5}
-function squat(){if(!dead&&!over&&!full&&me.y===0)crouch=!crouch}
+function jump(){if(dead||over||full||vy!==0)return;crouch=false;vy=5.6}
+function squat(){if(!dead&&!over&&!full&&vy===0)crouch=!crouch}
 $('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
 $('crouch').addEventListener('pointerdown',e=>{e.preventDefault();squat()});
 let layout={},editing=false,sel=null,drag=null;
@@ -175,7 +183,7 @@ let room=null,myId='me',opp=null,oppId=null,idx=0,round=0,over=false,kill=null,f
 let mode=0,deaths=0,dead=false,inv=0,seq=joined,seenKill=0,prevOd=0;
 let wins=0,losses=0,cool=0,shotN=0,shot=null,seenShot=0,msgT=0,sent=0;
 function say(t,ms){$('msg').textContent=t;msgT=ms?performance.now()+ms:Infinity}
-const lives=()=>mode===1?4:1;
+const lives=()=>mode===1?4:mode===2?3:1;
 const COLORS=[0x2a7bff,0xff2d20,0x21b84a,0xf2c200,0xb23cff];
 const css=c=>'#'+c.toString(16).padStart(6,'0');
 const colorOf=i=>mode===2?COLORS[i]:team(i)===team(slot)?0x2a7bff:0xff2d20;
@@ -205,16 +213,16 @@ function respawn(){
   const f=foes();
   if(f.length){
     scene.updateMatrixWorld();
-    const all=[];for(let x=-13.5;x<=13.5;x+=1.5)for(let z=-23.5;z<=23.5;z+=1.5)if(free(x,z))all.push({x,z,d:Math.min(...f.map(e=>Math.hypot(x-e.p.x,z-e.p.z)))});
-    const safe=all.filter(c=>f.every(e=>hidden(c.x,c.z,e)));
-    let list=safe.filter(c=>c.d>=18);
-    if(!list.length)list=(safe.length?safe:all).sort((a,b)=>b.d-a.d).slice(0,5);
-    const c=list[Math.random()*list.length|0];
+    const hw=(MAPS[map].w||30)/2-1.5,hl=(MAPS[map].l||50)/2-1.5,all=[];
+    for(let x=-hw;x<=hw;x+=1.5)for(let z=-hl;z<=hl;z+=1.5)if(free(x,z))all.push({x,z,d:Math.min(...f.map(e=>Math.hypot(x-e.p.x,z-e.p.z))),k:Math.random()});
+    all.sort((a,b)=>a.k-b.k);
+    const far=all.filter(c=>c.d>=18);
+    const c=far.slice(0,200).find(c=>f.every(e=>hidden(c.x,c.z,e)))||(far.length?far[0]:all.sort((a,b)=>b.d-a.d)[0]);
     me.x=c.x;me.z=c.z;me.yaw=Math.atan2(c.x-f[0].p.x,c.z-f[0].p.z);me.pitch=0;
   }
   resetGear();hp=3;dead=false;me.y=vy=0;crouch=false;inv=performance.now()+500;say('無敵',500);push();
 }
-function placeDecoy(){if(used||dead||over||me.y>0)return;used=true;decoy=[+me.x.toFixed(2),+me.z.toFixed(2),+me.yaw.toFixed(2),crouch?.65:1,round,++seq];say('デコイを置いた',900);push()}
+function placeDecoy(){if(used||dead||over||vy!==0)return;used=true;decoy=[+me.x.toFixed(2),+me.z.toFixed(2),+me.yaw.toFixed(2),crouch?.65:1,round,++seq,+me.y.toFixed(2)];say('デコイを置いた',900);push()}
 function toggleScope(){if(!dead&&!over)scoped=!scoped}
 $('decoy').addEventListener('pointerdown',e=>{e.preventDefault();placeDecoy()});
 $('scopeBtn').addEventListener('pointerdown',e=>{e.preventDefault();toggleScope()});
@@ -223,7 +231,7 @@ $('mapBtn').addEventListener('pointerdown',()=>mode!==2&&change(mode,(map+1)%3))
 document.querySelectorAll('#modes button[data-m]').forEach(b=>b.addEventListener('pointerdown',()=>change(+b.dataset.m,map)));
 $('startBtn').addEventListener('pointerdown',()=>{if(!host||G.on||!others.size)return;
   if(new Set([slot,...others.keys()].map(team)).size<2){say('両方のチームに1人以上必要です',2000);return}round++;Object.assign(G,{on:true,round,win:null,mode,map});endAt=0;shown=null;newRound();push()});
-function showDecoy(g,d,show){g.visible=!!(show&&Array.isArray(d)&&d[4]===round);if(g.visible){g.position.set(+d[0]||0,0,+d[1]||0);g.rotation.set(0,+d[2]||0,0);g.scale.y=+d[3]||1}}
+function showDecoy(g,d,show){g.visible=!!(show&&Array.isArray(d)&&d[4]===round);if(g.visible){g.position.set(+d[0]||0,+d[6]||0,+d[1]||0);g.rotation.set(0,+d[2]||0,0);g.scale.y=+d[3]||1}}
 // 敵は明るい赤、味方は青。デコイも持ち主と同じ色にする
 function paint(g,c){g.children[0].material.color.set(c);g.children[0].material.emissive.set(c).multiplyScalar(.35)}
 function allyTag(name){
@@ -307,7 +315,9 @@ addEventListener('keyup',e=>keys[e.code]=0);
 
 addEventListener('error',e=>{$('note').textContent=$('sonar').textContent='エラー: '+e.message+' ('+e.lineno+')';$('sonar').style.visibility='visible'});
 paint(enemy,0xff2d20);paint(myDecoy,0x2a7bff);
-const free=(x,z)=>!blocks.some(b=>Math.abs(x-b.x)<b.w+.4&&Math.abs(z-b.z)<b.d+.4);
+const over_=(b,x,z)=>Math.abs(x-b.x)<b.w+.4&&Math.abs(z-b.z)<b.d+.4;
+const free=(x,z,y=0)=>!blocks.some(b=>b.h>y+.15&&over_(b,x,z));
+const ground=()=>blocks.reduce((g,b)=>b.h<=me.y+.15&&b.h>g&&over_(b,me.x,me.z)?b.h:g,0);
 let last=performance.now();
 function loop(now){
   requestAnimationFrame(loop);
@@ -317,9 +327,10 @@ function loop(now){
     let x=mx+(keys.KeyD|0)-(keys.KeyA|0),y=my+(keys.KeyS|0)-(keys.KeyW|0);
     const d=Math.max(1,Math.hypot(x,y)),s=(crouch?2.5:5)*(scoped?.5:1)*dt/d,c=Math.cos(me.yaw),n=Math.sin(me.yaw);
     const nx=me.x+(x*c+y*n)*s,nz=me.z+(y*c-x*n)*s;
-    if(free(nx,me.z))me.x=nx;if(free(me.x,nz))me.z=nz;
+    if(free(nx,me.z,me.y))me.x=nx;if(free(me.x,nz,me.y))me.z=nz;
   }
-  if(me.y>0||vy>0){vy-=14*dt;me.y=Math.max(0,me.y+vy*dt);if(!me.y)vy=0}
+  const gy=ground();
+  if(me.y>gy||vy>0){vy-=14*dt;me.y+=vy*dt;if(vy<=0&&me.y<=gy){me.y=gy;vy=0}}else{me.y=gy;vy=0}
   me.eye+=((crouch?1:1.6)-me.eye)*Math.min(1,dt*14);
   $('crouch').classList.toggle('on',crouch);
   cam.position.set(me.x,me.y+me.eye,me.z);cam.rotation.set(me.pitch,me.yaw,0);
@@ -351,8 +362,8 @@ function loop(now){
   $('fire').disabled=!editing&&(now<cool||over||dead);
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
   const t=team(slot),n=others.size+1;
-  $('score').textContent=linked?mode===2?`生存 ${(dead?0:1)+foes().length}人`:`味方 ${G.sc[t]||0} - ${G.sc[1-t]||0} 相手`:'練習中';
-  $('status').textContent=!linked?'相手はまだ接続していません':!G.on?`${host?`合言葉 ${$('code').textContent} / `:''}${n}人参加中。${host?(others.size?'「開始」を押してください':'参加を待っています'):'開始を待っています'}`:mode===1?`残り復活 ${Math.max(0,3-deaths)} / 体力 ${Math.max(0,hp)}`:dead?(mode===2?'観戦中':'味方を応援中'):`体力 ${Math.max(0,hp)}(頭は一撃)`;
+  $('score').textContent=linked?mode===2?`生存 ${(deaths<lives()?1:0)+foes().length}人`:`味方 ${G.sc[t]||0} - ${G.sc[1-t]||0} 相手`:'練習中';
+  $('status').textContent=!linked?'相手はまだ接続していません':!G.on?`${host?`合言葉 ${$('code').textContent} / `:''}${n}人参加中。${host?(others.size?'「開始」を押してください':'参加を待っています'):'開始を待っています'}`:mode?`残り復活 ${Math.max(0,lives()-1-deaths)} / 体力 ${Math.max(0,hp)}`:dead?(mode===2?'観戦中':'味方を応援中'):`体力 ${Math.max(0,hp)}(頭は一撃)`;
   $('modes').hidden=linked&&(!host||G.on);
   $('startBtn').hidden=!(linked&&host&&!G.on&&others.size);
   document.querySelectorAll('#modes button[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m===mode));
