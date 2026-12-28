@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v6</title>
+<title>一発勝負スナイパー v8</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -61,7 +61,7 @@ canvas{position:fixed;inset:0;display:block}
 <button id="fire">撃つ</button>
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
-<div id="lobby"><h2>一発勝負スナイパー <small>v6</small></h2><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v8</small></h2><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -204,17 +204,26 @@ function change(m,mp){if(linked&&(!host||G.on))return;mode=m;loadMap(mp);G.mode=
 $('mapBtn').addEventListener('pointerdown',()=>change(mode,(map+1)%MAPS.length));
 document.querySelectorAll('#modes button[data-m]').forEach(b=>b.addEventListener('pointerdown',()=>change(+b.dataset.m,map)));
 $('startBtn').addEventListener('pointerdown',()=>{if(!host||G.on||!others.size)return;round++;Object.assign(G,{on:true,round,win:null,mode,map});endAt=0;shown=null;newRound();push()});
-function showDecoy(g,d,show){g.visible=!!(show&&Array.isArray(d)&&d[4]===round);if(g.visible){g.position.set(+d[0]||0,0,+d[1]||0);g.rotation.y=+d[2]||0;g.scale.y=+d[3]||1}}
+function showDecoy(g,d,show){g.visible=!!(show&&Array.isArray(d)&&d[4]===round);if(g.visible){g.position.set(+d[0]||0,0,+d[1]||0);g.rotation.set(0,+d[2]||0,0);g.scale.y=+d[3]||1}}
+// 敵は明るい赤、味方は青。デコイも持ち主と同じ色にする
+function paint(g,ally){g.children[0].material.color.set(ally?0x2a7bff:0xff2d20);g.children[0].material.emissive.set(ally?0x0a2a66:0x66100a)}
+function allyTag(){
+  const c=document.createElement('canvas');c.width=128;c.height=80;const x=c.getContext('2d');
+  x.font='bold 36px sans-serif';x.textAlign='center';x.fillStyle='#fff';x.strokeStyle='#0a3d91';x.lineWidth=7;
+  for(const [t,y] of [['味方',36],['▼',74]]){x.strokeText(t,64,y);x.fillText(t,64,y)}
+  const m=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,fog:false,sizeAttenuation:false}));
+  m.scale.set(.13,.08,1);m.renderOrder=10;m.visible=false;scene.add(m);return m;
+}
 function setPeer(i,p){
   let o=others.get(i);
   if(!o){
     const tr=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffe27a}));tr.frustumCulled=false;tr.visible=false;scene.add(tr);
-    o={p,g:copy(),dc:copy(),tr,shot:p.f&&p.f.n,kill:p.k&&p.k.n,dh:p.dh&&p.dh.n};others.set(i,o);
+    o={p,g:copy(),dc:copy(),tag:allyTag(),tr,shot:p.f&&p.f.n,kill:p.k&&p.k.n,dh:p.dh&&p.dh.n};others.set(i,o);
     o.g.position.set(+p.x||0,0,+p.z||0);
   }
   o.p=p;
 }
-function dropPeer(i){const o=others.get(i);if(o){scene.remove(o.g,o.dc,o.tr);others.delete(i)}}
+function dropPeer(i){const o=others.get(i);if(o){scene.remove(o.g,o.dc,o.tr,o.tag);others.delete(i)}}
 function rules(){
   if(!linked)return;
   if(host){
@@ -275,6 +284,7 @@ addEventListener('keydown',e=>{keys[e.code]=1;if(!e.repeat&&e.code==='KeyV')jump
 addEventListener('keyup',e=>keys[e.code]=0);
 
 addEventListener('error',e=>{$('note').textContent=$('sonar').textContent='エラー: '+e.message+' ('+e.lineno+')';$('sonar').style.visibility='visible'});
+paint(enemy,false);paint(myDecoy,true);
 const free=(x,z)=>!blocks.some(b=>Math.abs(x-b.x)<b.w+.4&&Math.abs(z-b.z)<b.d+.4);
 let last=performance.now();
 function loop(now){
@@ -299,10 +309,10 @@ function loop(now){
   const hitDecoys=[dh,...[...others.values()].map(o=>o.p.dh)].filter(Boolean).map(d=>d.id);
   others.forEach((o,i)=>{
     const p=o.p,k=Math.min(1,dt*15),g=o.g;
-    g.children[0].material.color.set(team(i)===team(slot)?0x2f5fa8:0x9c3030);
+    const ally=team(i)===team(slot);paint(g,ally);paint(o.dc,ally);
     g.visible=!(out(o)&&G.win===null&&G.on);
     g.position.x+=((+p.x||0)-g.position.x)*k;g.position.z+=((+p.z||0)-g.position.z)*k;
-    g.position.y=+p.y||0;g.scale.y=p.c?.65:1;g.rotation.y=+p.w||0;g.rotation.z=cur(o)&&p.s===1?1.5:0;
+    g.position.y=+p.y||0;o.tag.visible=ally&&g.visible;o.tag.position.set(g.position.x,g.position.y+2.5,g.position.z);g.scale.y=p.c?.65:1;g.rotation.set(0,+p.w||0,cur(o)&&p.s===1?1.5:0);
     g.children.forEach(m=>{m.material.transparent=true;m.material.opacity=p.s===2?.4:1});
     showDecoy(o.dc,p.dc,p.dc&&!hitDecoys.includes(p.dc[5]));
     const f=p.f;
