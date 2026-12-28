@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー</title>
+<title>一発勝負スナイパー v4</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -61,7 +61,7 @@ canvas{position:fixed;inset:0;display:block}
 <button id="fire">撃つ</button>
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
-<div id="lobby"><h2>一発勝負スナイパー</h2><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v4</small></h2><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -318,7 +318,7 @@ function loop(now){
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
   const t=team(slot),n=others.size+1;
   $('score').textContent=linked?`味方 ${G.sc[t]} - ${G.sc[1-t]} 相手`:'練習中';
-  $('status').textContent=!linked?'相手はまだ接続していません':!G.on?`${n}人参加中。${host?(others.size?'「開始」を押してください':'参加を待っています'):'開始を待っています'}`:mode?`残り復活 ${Math.max(0,10-deaths)}`:dead?'味方を応援中':'1発当てれば勝ち';
+  $('status').textContent=!linked?'相手はまだ接続していません':!G.on?`${host?`合言葉 ${$('code').textContent} / `:''}${n}人参加中。${host?(others.size?'「開始」を押してください':'参加を待っています'):'開始を待っています'}`:mode?`残り復活 ${Math.max(0,10-deaths)}`:dead?'味方を応援中':'1発当てれば勝ち';
   $('modes').hidden=linked&&(!host||G.on);
   $('startBtn').hidden=!(linked&&host&&!G.on&&others.size);
   document.querySelectorAll('#modes button[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m===mode));
@@ -385,6 +385,14 @@ function start(isHost,code){
     else note('接続エラー: '+e.type);
   });
 }
+// iOS の拡大を止める。入力欄以外はタップの標準動作を止め、設定や部屋のボタンは自分でクリックさせる
+for(const t of ['gesturestart','gesturechange','dblclick'])document.addEventListener(t,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchend',e=>{
+  if(e.target.closest('input'))return;
+  e.preventDefault();
+  const b=e.target.closest('#gear,#panel button,#lobby button');if(b)b.click();
+},{passive:false});
 const newCode=()=>String(100000+Math.random()*900000|0);
 $('host').onclick=()=>start(true,newCode());
 $('join').onclick=()=>{const c=$('num').value.trim();if(/^\d{6}$/.test(c))start(false,c);else note('6桁の数字を入れてください')};
