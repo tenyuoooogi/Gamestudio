@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v5</title>
+<title>一発勝負スナイパー v6</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -61,7 +61,7 @@ canvas{position:fixed;inset:0;display:block}
 <button id="fire">撃つ</button>
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
-<div id="lobby"><h2>一発勝負スナイパー <small>v5</small></h2><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v6</small></h2><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -290,7 +290,7 @@ function loop(now){
   if(me.y>0||vy>0){vy-=14*dt;me.y=Math.max(0,me.y+vy*dt);if(!me.y)vy=0}
   me.eye+=((crouch?1:1.6)-me.eye)*Math.min(1,dt*14);
   $('crouch').classList.toggle('on',crouch);
-  cam.position.set(me.x,me.y+me.eye,me.z);
+  cam.position.set(me.x,me.y+me.eye,me.z);cam.rotation.set(me.pitch,me.yaw,0);
   if(dead||over)scoped=false;
   const fov=cam.fov+((scoped?22:65)-cam.fov)*Math.min(1,dt*14);if(Math.abs(fov-cam.fov)>.01){cam.fov=fov;cam.updateProjectionMatrix()}
   $('lens').style.display=scoped?'block':'none';$('scopeBtn').classList.toggle('on',scoped);
