@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v15</title>
+<title>一発勝負スナイパー v16</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -74,7 +74,7 @@ canvas{position:fixed;inset:0;display:block}
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button><button class="act" id="nade">手榴弾</button><button class="act" id="det">爆発</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
 <div id="teams" hidden></div><div id="killer"></div><div id="result" hidden></div>
-<div id="lobby"><h2>一発勝負スナイパー <small>v15</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v16</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -122,13 +122,30 @@ addTo(3,[[8,0,3,3,1,CRATE],[11,0,2,2,2,CRATE],[-6,10,3,3,1,CRATE],[18,14,4,4,1,C
  [-10,-16,1.5,6,2.4,GRAY],[24,6,4,4,3,RED],[-20,9,5,1.5,2.4,SAND],[2,9,4,1.5,1.3,GREEN],[10,26,2,2,4,WOOD],[-2,21,5,1.5,2.4,GRAY],[22,28,1.5,6,2.4,GREEN],[-16,40,1.5,6,2.4,GRAY],
  [28,10,5,1.5,1.3,GREEN],[-30,14,4,2,3,RED],[18,40,4,2,2.4,SAND],[-12,20,2,2,1.3,SAND],[30,-2,2,7,2.4,WOOD],[10,12,2,2,3,RED],[-6,36,5,2,3,WOOD],[20,-6,2,2,1.3,GREEN]]);
 let map=0;
+const OFFSETS=[];
+for(let x=-8;x<=8;x++)for(let z=-8;z<=8;z++)OFFSETS.push([x,z]);
+OFFSETS.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
 function loadMap(i){
   map=MAPS[i]?i:0;
   solids.splice(BASE[0]).forEach(m=>scene.remove(m));blocks.length=BASE[1];
   const w=MAPS[map].w||30,l=MAPS[map].l||50;
   floor.scale.set(w/30,l/50,1);grid.scale.set(l/50,1,l/50);grid.visible=w===30;scene.fog.far=w>30?130:75;
   box(0,-l/2-.5,w+2,1,4,0x56616a);box(0,l/2+.5,w+2,1,4,0x56616a);box(-w/2-.5,0,1,l,4,0x66717a);box(w/2+.5,0,1,l,4,0x66717a);
-  [...MAPS[map].list,...[[-8,0,2.5,2.5,1],[11,9,2.5,2.5,1],[11,11.5,2.5,2.5,2],[-3,9,2,2,1],[13,-4,2,4,1],...(map===3?[[-20,14,3,3,1],[-20,17,3,3,2],[16,26,4,4,1],[28,16,3,3,1],[-16,38,3,3,1],[-26,-2,4,4,1],[-26,2,4,3,2]]:[])].map(a=>[...a,0xd9a93a])].forEach(([x,z,w,d,h,c])=>{box(x,z,w,d,h,c);if(x||z)box(-x,-z,w,d,h,c)});
+  [...MAPS[map].list,...[[-8,0,2.5,2.5,1],[11,9,2.5,2.5,1],[11,11.5,2.5,2.5,2],[-3,9,2,2,1],[13,-4,2,4,1],...(map===3?[[-20,14,3,3,1],[-20,17,3,3,2],[16,26,4,4,1],[28,16,3,3,1],[-16,38,3,3,1],[-26,-2,4,4,1],[-26,2,4,3,2]]:[])].map(a=>[...a,0xd9a93a])].reduce((g,a)=>{
+    const p=g.length&&g[g.length-1].at(-1);
+    if(p&&p[4]===1&&a[4]===2&&Math.abs(a[0]-p[0])-(a[2]+p[2])/2<.6&&Math.abs(a[1]-p[1])-(a[3]+p[3])/2<.6)g[g.length-1].push(a);else g.push([a]);
+    return g},[]).forEach(group=>{
+    const hit=(x,z,w,d,o)=>Math.abs(x-o.x)<w/2+o.w-.01&&Math.abs(z-o.z)<d/2+o.d-.01;
+    const spawns=map===3?[[-30,40],[30,-40],[30,40],[-30,-40],[0,42],[0,-42],[32,0],[-32,0]]:[];
+    for(const [dx,dz] of OFFSETS){
+      const moved=group.map(([x,z,...r])=>[x+dx,z+dz,...r]);
+      const ok=moved.every(([x,z,bw,bd])=>{
+        const centre=!x&&!z,m={x:-x,z:-z,w:bw/2,d:bd/2};
+        return Math.abs(x)+bw/2<=w/2&&Math.abs(z)+bd/2<=(map===3?l/2:20.5)&&(centre||!hit(x,z,bw,bd,m))&&
+          !blocks.some(o=>hit(x,z,bw,bd,o)||hit(-x,-z,bw,bd,o))&&!spawns.some(([a,b])=>Math.abs(a-x)<bw/2+1&&Math.abs(b-z)<bd/2+1)});
+      if(ok){moved.forEach(([x,z,bw,bd,h,c])=>{box(x,z,bw,bd,h,c);if(x||z)box(-x,-z,bw,bd,h,c)});break}
+    }
+  });
   floor.material.color.set(MAPS[map].floor);
 }
 loadMap(0);
@@ -144,7 +161,7 @@ const tracer=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMateri
 
 const me={x:0,z:22,yaw:0,pitch:0,y:0,eye:1.6};
 let vy=0,crouch=false;
-function jump(){if(dead||over||full||vy!==0)return;crouch=false;vy=5.6}
+function jump(){if(dead||over||full||vy!==0||performance.now()<stun)return;crouch=false;vy=5.6}
 function squat(){if(!dead&&!over&&!full&&vy===0)crouch=!crouch}
 $('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
 $('crouch').addEventListener('pointerdown',e=>{e.preventDefault();squat()});
@@ -206,19 +223,19 @@ const foes=()=>[...others].filter(([i,o])=>team(i)!==team(slot)&&!out(o)).map(e=
 const waiting=()=>linked&&!G.on;
 const myState=()=>dead?1:performance.now()<inv?2:0;
 const me_=()=>({nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
-let role=0,ammo=1,reload=0,thrown=0,myNades=[],myBooms=[];
+let stunPick=0,stun=0,role=0,ammo=1,reload=0,thrown=0,myNades=[],myBooms=[];
 const nades=[],booms=[];
 const maxAmmo=()=>role?3:1;
 function clearNades(){nades.splice(0).forEach(n=>scene.remove(n.m));myNades=[];myBooms=[]}
 function addNade(q,owner){
   const m=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),new THREE.MeshLambertMaterial({color:0x26351f,emissive:0x222200}));m.position.set(q[1],q[2],q[3]);scene.add(m);
-  nades.push({id:q[0],sticky:q[8],m,owner,v:[q[4],q[5],q[6]],t:3});
+  nades.push({id:q[0],sticky:q[8],stun:q[9],m,owner,v:[q[4],q[5],q[6]],t:3});
 }
 function throwNade(){
   const now=performance.now();if(over||dead||ammo<1||now<thrown)return;
   thrown=now+400;ammo--;
   const c=Math.cos(me.pitch),q=[++seq,me.x,me.y+me.eye,me.z,-Math.sin(me.yaw)*c*12,Math.sin(me.pitch)*12+4,-Math.cos(me.yaw)*c*12].map(v=>+v.toFixed(2));
-  q.push(round,role);myNades=[...myNades,q].slice(-3);addNade(q,slot);push();
+  q.push(round,role,role?0:stunPick);myNades=[...myNades,q].slice(-3);addNade(q,slot);push();
 }
 const inBox=(x,y,z)=>Math.abs(x)>(MAPS[map].w||30)/2-.2||Math.abs(z)>(MAPS[map].l||50)/2-.2||blocks.some(b=>y<b.h&&Math.abs(x-b.x)<b.w+.2&&Math.abs(z-b.z)<b.d+.2);
 function hurt(i,n,head){
@@ -229,12 +246,12 @@ function hurt(i,n,head){
   const r=round;if(deaths<lives())setTimeout(()=>{if(r===round&&!over)respawn()},1000);
 }
 function explode(n){
-  const p=n.m.position,b=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xff8a1a,transparent:true}));
+  const p=n.m.position,b=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:n.stun?0xdff6ff:0xff8a1a,transparent:true}));
   b.position.copy(p);scene.add(b);booms.push({m:b,t:0});scene.remove(n.m);scene.updateMatrixWorld();
   // 爆風は遮蔽物で防げる
   const open=(x,y,z)=>{const a=new THREE.Vector3(p.x,p.y+.3,p.z),v=new THREE.Vector3(x,y,z).sub(a),d=v.length();if(d>4)return false;ray.set(a,v.normalize());const h=ray.intersectObjects(solids)[0];return !h||h.distance>d};
-  if(!linked){if(open(enemy.position.x,1,enemy.position.z))say('爆発命中!',900);return}
-  if(n.owner!==slot&&team(n.owner)!==team(slot)&&!over&&!dead&&performance.now()>inv&&(open(me.x,me.y+(crouch?.6:1),me.z)||open(me.x,me.y+me.eye,me.z)))hurt(n.owner,1);
+  if(!linked){if(open(enemy.position.x,1,enemy.position.z))say(n.stun?'スタン命中!':'爆発命中!',900);return}
+  if(n.owner!==slot&&team(n.owner)!==team(slot)&&!over&&!dead&&performance.now()>inv&&(open(me.x,me.y+(crouch?.6:1),me.z)||open(me.x,me.y+me.eye,me.z))){if(n.stun){stun=performance.now()+2000;say('スタン! 2秒動けない',2000)}else hurt(n.owner,1)}
 }
 function stepNades(dt,now){
   if(ammo===0&&!reload&&!(role&&placed().length))reload=now+8000;
@@ -250,6 +267,17 @@ function stepNades(dt,now){
       }
       continue;
     }
+    if(n.stun){
+      // 当たった瞬間の位置は投げた本人が決めて、全員に伝える
+      if(n.stuck){n.t-=dt;if(n.t<0)nades.splice(i,1),scene.remove(n.m);continue}
+      v[1]-=14*dt;
+      for(let k=0;k<4&&!n.stuck;k++){
+        const x=p.x+v[0]*dt/4,y=p.y+v[1]*dt/4,z=p.z+v[2]*dt/4;
+        if(y<.18||inBox(x,y,z))n.stuck=true;else p.set(x,y,z);
+      }
+      if(n.stuck&&n.owner===slot){nades.splice(i,1);myBooms=[...myBooms,[n.id,+p.x.toFixed(2),+p.y.toFixed(2),+p.z.toFixed(2)]].slice(-6);explode(n);push()}
+      continue;
+    }
     n.t-=dt;v[1]-=14*dt;
     if(inBox(p.x+v[0]*dt,p.y,p.z))v[0]*=-.4;else p.x+=v[0]*dt;
     if(inBox(p.x,p.y,p.z+v[2]*dt))v[2]*=-.4;else p.z+=v[2]*dt;
@@ -260,7 +288,8 @@ function stepNades(dt,now){
   for(let i=booms.length-1;i>=0;i--){const b=booms[i];b.t+=dt;b.m.scale.setScalar(.5+b.t*9);b.m.material.opacity=Math.max(0,.8-b.t*2);if(b.t>.4){scene.remove(b.m);booms.splice(i,1)}}
 }
 $('nade').addEventListener('pointerdown',e=>{e.preventDefault();throwNade()});
-$('roleBtn').addEventListener('pointerdown',()=>{if(linked&&G.on)return;clearNades();role^=1;ammo=maxAmmo();reload=0;push()});
+$('roleBtn').addEventListener('pointerdown',()=>{if(linked&&G.on)return;clearNades();
+  if(role){role=0;stunPick=0}else if(stunPick){role=1;stunPick=0}else stunPick=1;ammo=maxAmmo();reload=0;push()});
 const placed=()=>nades.filter(n=>n.owner===slot&&n.sticky);
 function detonate(){
   const n=placed()[0];if(over||dead||!n)return;
@@ -268,7 +297,7 @@ function detonate(){
   myBooms=[...myBooms,[n.id,+p.x.toFixed(2),+p.y.toFixed(2),+p.z.toFixed(2)]].slice(-6);explode(n);push();
 }
 $('det').addEventListener('pointerdown',e=>{e.preventDefault();detonate()});
-function resetGear(){ammo=maxAmmo()-(role?placed().length:0);reload=0;decoy=null;used=scoped=false;marker.visible=false}
+function resetGear(){stun=0;ammo=maxAmmo()-(role?placed().length:0);reload=0;decoy=null;used=scoped=false;marker.visible=false}
 function newRound(){clearNades();resetGear();hp=3;by={};$('result').hidden=true;const s=team(slot)?-1:1;me.x=[-9,0,9,-4.5,4.5,-12,12,6][([...others.keys()].filter(i=>i<slot&&team(i)===team(slot)).length+round)%8]*s;me.z=22*s;me.yaw=team(slot)?Math.PI:0;me.pitch=0;over=dead=false;$('killer').textContent='';
   if(mode===2){const p=[[-30,40],[30,-40],[30,40],[-30,-40],[0,42],[0,-42],[32,0],[-32,0]][(slot+round)%8];me.x=p[0];me.z=p[1];me.yaw=Math.atan2(p[0],p[1])}deaths=0;inv=0;me.y=vy=0;crouch=false;say('',1)}
 function hidden(x,z,e){
@@ -391,7 +420,7 @@ function loop(now){
   requestAnimationFrame(loop);
   const dt=Math.min(.05,(now-last)/1000);last=now;
   rules();
-  if((!over||waiting())&&!dead){
+  if((!over||waiting())&&!dead&&now>stun){
     let x=mx+(keys.KeyD|0)-(keys.KeyA|0),y=my+(keys.KeyS|0)-(keys.KeyW|0);
     const d=Math.max(1,Math.hypot(x,y)),s=(crouch?2.5:5)*(scoped?.5:1)*dt/d,c=Math.cos(me.yaw),n=Math.sin(me.yaw);
     const nx=me.x+(x*c+y*n)*s,nz=me.z+(y*c-x*n)*s;
@@ -428,13 +457,13 @@ function loop(now){
   if(ping)$('dir').style.transform=`rotate(${Math.atan2(target.position.x-me.x,me.z-target.position.z)+me.yaw}rad)`;
   $('sonar').textContent=ping?'相手の方向を表示中':`方向表示まで ${Math.ceil(left/1000)}秒`;
   stepNades(dt,now);
-  const wait=reload?`${Math.ceil((reload-now)/1000)}秒`:'爆発待ち',stock=ammo?`手榴弾 ×${ammo}`:wait;
+  const wait=reload?`${Math.ceil((reload-now)/1000)}秒`:'爆発待ち',stock=ammo?`${stunPick?'スタン':'手榴弾'} ×${ammo}`:wait;
   $('fire').textContent=role?(ammo?`投げる×${ammo}`:wait):'撃つ';
   $('fire').disabled=!editing&&(over||dead||(role?!ammo:now<cool));
   $('nade').textContent=stock;$('nade').disabled=!editing&&!ammo;$('nade').style.visibility=role&&!editing?'hidden':'';
   const set=placed().length;
   $('det').textContent=`爆発 ${set}`;$('det').disabled=!editing&&(!set||over||dead);$('det').style.visibility=role||editing?'':'hidden';
-  $('roleBtn').hidden=linked&&G.on;$('roleBtn').textContent=`役: ${role?'ボマー':'スナイパー'}(押して変更)`;
+  $('roleBtn').hidden=linked&&G.on;$('roleBtn').textContent=`役: ${role?'ボマー':stunPick?'スナイパー+スタン':'スナイパー+手榴弾'}(押して変更)`;
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
   const t=team(slot),n=others.size+1;
   $('score').textContent=linked?mode===2?`生存 ${(deaths<lives()?1:0)+foes().length}人`:`味方 ${G.sc[t]||0} - ${G.sc[1-t]||0} 相手`:'練習中';
