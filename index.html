@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v14</title>
+<title>一発勝負スナイパー v15</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -59,6 +59,7 @@ canvas{position:fixed;inset:0;display:block}
 #teams:not([hidden]){display:grid;grid-template-columns:auto auto;column-gap:6px;align-content:start}
 #teams>div:first-child{grid-column:1/-1}
 #nade{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 108px + var(--fs,92px))}
+#det{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 108px + var(--fs,92px));background:#b03a12}
 #roleBtn{pointer-events:auto;font:700 12px system-ui;color:#1c272c;background:#f2c200;border:0;border-radius:14px;padding:6px 14px;margin:4px}
 </style>
 </head>
@@ -70,10 +71,10 @@ canvas{position:fixed;inset:0;display:block}
 <div id="msg"></div><div id="flash"></div>
 <div id="pad"><span style="left:50%;top:16%">▲</span><span style="left:50%;top:84%">▼</span><span style="left:16%;top:50%">◀</span><span style="left:84%;top:50%">▶</span></div>
 <button id="fire">撃つ</button>
-<button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button><button class="act" id="nade">手榴弾</button>
+<button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button><button class="act" id="nade">手榴弾</button><button class="act" id="det">爆発</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
 <div id="teams" hidden></div><div id="killer"></div><div id="result" hidden></div>
-<div id="lobby"><h2>一発勝負スナイパー <small>v14</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v15</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -149,7 +150,7 @@ $('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
 $('crouch').addEventListener('pointerdown',e=>{e.preventDefault();squat()});
 let layout={},editing=false,sel=null,drag=null;
 try{layout=JSON.parse(localStorage.getItem('layout'))||{}}catch(e){}
-const IDS=['pad','fire','jump','crouch','scopeBtn','decoy','nade'];
+const IDS=['pad','fire','jump','crouch','scopeBtn','decoy','nade','det'];
 // 十字キー以外は画面の右半分に収める。x,y は中心の位置(画面に対する割合)
 function place(){
   const g=$('g'),gw=g.clientWidth,gh=g.clientHeight;
@@ -204,20 +205,20 @@ const out=o=>od(o)>=lives(o.i);
 const foes=()=>[...others].filter(([i,o])=>team(i)!==team(slot)&&!out(o)).map(e=>e[1]);
 const waiting=()=>linked&&!G.on;
 const myState=()=>dead?1:performance.now()<inv?2:0;
-const me_=()=>({nm,by,ro:role,gr:myNades,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
-let role=0,ammo=1,reload=0,thrown=0,myNades=[];
+const me_=()=>({nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
+let role=0,ammo=1,reload=0,thrown=0,myNades=[],myBooms=[];
 const nades=[],booms=[];
 const maxAmmo=()=>role?3:1;
-function clearNades(){nades.splice(0).forEach(n=>scene.remove(n.m));myNades=[]}
+function clearNades(){nades.splice(0).forEach(n=>scene.remove(n.m));myNades=[];myBooms=[]}
 function addNade(q,owner){
   const m=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),new THREE.MeshLambertMaterial({color:0x26351f,emissive:0x222200}));m.position.set(q[1],q[2],q[3]);scene.add(m);
-  nades.push({m,owner,v:[q[4],q[5],q[6]],t:3});
+  nades.push({id:q[0],sticky:q[8],m,owner,v:[q[4],q[5],q[6]],t:3});
 }
 function throwNade(){
   const now=performance.now();if(over||dead||ammo<1||now<thrown)return;
-  thrown=now+400;if(--ammo===0)reload=now+8000;
+  thrown=now+400;ammo--;
   const c=Math.cos(me.pitch),q=[++seq,me.x,me.y+me.eye,me.z,-Math.sin(me.yaw)*c*12,Math.sin(me.pitch)*12+4,-Math.cos(me.yaw)*c*12].map(v=>+v.toFixed(2));
-  q.push(round);myNades=[...myNades,q].slice(-3);addNade(q,slot);push();
+  q.push(round,role);myNades=[...myNades,q].slice(-3);addNade(q,slot);push();
 }
 const inBox=(x,y,z)=>Math.abs(x)>(MAPS[map].w||30)/2-.2||Math.abs(z)>(MAPS[map].l||50)/2-.2||blocks.some(b=>y<b.h&&Math.abs(x-b.x)<b.w+.2&&Math.abs(z-b.z)<b.d+.2);
 function hurt(i,n,head){
@@ -236,9 +237,20 @@ function explode(n){
   if(n.owner!==slot&&team(n.owner)!==team(slot)&&!over&&!dead&&performance.now()>inv&&(open(me.x,me.y+(crouch?.6:1),me.z)||open(me.x,me.y+me.eye,me.z)))hurt(n.owner,1);
 }
 function stepNades(dt,now){
-  if(ammo===0&&now>reload)ammo=maxAmmo();
+  if(ammo===0&&!reload&&!(role&&placed().length))reload=now+8000;
+  if(reload&&now>reload){ammo=maxAmmo();reload=0}
   for(let i=nades.length-1;i>=0;i--){
-    const n=nades[i],p=n.m.position,v=n.v;n.t-=dt;v[1]-=14*dt;
+    const n=nades[i],p=n.m.position,v=n.v;
+    if(n.sticky){
+      if(n.stuck)continue;
+      v[1]-=14*dt;
+      for(let k=0;k<4&&!n.stuck;k++){
+        const x=p.x+v[0]*dt/4,y=p.y+v[1]*dt/4,z=p.z+v[2]*dt/4;
+        if(y<.18){p.set(x,.18,z);n.stuck=true}else if(inBox(x,y,z))n.stuck=true;else p.set(x,y,z);
+      }
+      continue;
+    }
+    n.t-=dt;v[1]-=14*dt;
     if(inBox(p.x+v[0]*dt,p.y,p.z))v[0]*=-.4;else p.x+=v[0]*dt;
     if(inBox(p.x,p.y,p.z+v[2]*dt))v[2]*=-.4;else p.z+=v[2]*dt;
     const ny=p.y+v[1]*dt;
@@ -248,8 +260,15 @@ function stepNades(dt,now){
   for(let i=booms.length-1;i>=0;i--){const b=booms[i];b.t+=dt;b.m.scale.setScalar(.5+b.t*9);b.m.material.opacity=Math.max(0,.8-b.t*2);if(b.t>.4){scene.remove(b.m);booms.splice(i,1)}}
 }
 $('nade').addEventListener('pointerdown',e=>{e.preventDefault();throwNade()});
-$('roleBtn').addEventListener('pointerdown',()=>{if(linked&&G.on)return;role^=1;ammo=maxAmmo();reload=0;push()});
-function resetGear(){ammo=maxAmmo();reload=0;decoy=null;used=scoped=false;marker.visible=false}
+$('roleBtn').addEventListener('pointerdown',()=>{if(linked&&G.on)return;clearNades();role^=1;ammo=maxAmmo();reload=0;push()});
+const placed=()=>nades.filter(n=>n.owner===slot&&n.sticky);
+function detonate(){
+  const n=placed()[0];if(over||dead||!n)return;
+  nades.splice(nades.indexOf(n),1);const p=n.m.position;
+  myBooms=[...myBooms,[n.id,+p.x.toFixed(2),+p.y.toFixed(2),+p.z.toFixed(2)]].slice(-6);explode(n);push();
+}
+$('det').addEventListener('pointerdown',e=>{e.preventDefault();detonate()});
+function resetGear(){ammo=maxAmmo()-(role?placed().length:0);reload=0;decoy=null;used=scoped=false;marker.visible=false}
 function newRound(){clearNades();resetGear();hp=3;by={};$('result').hidden=true;const s=team(slot)?-1:1;me.x=[-9,0,9,-4.5,4.5,-12,12,6][([...others.keys()].filter(i=>i<slot&&team(i)===team(slot)).length+round)%8]*s;me.z=22*s;me.yaw=team(slot)?Math.PI:0;me.pitch=0;over=dead=false;$('killer').textContent='';
   if(mode===2){const p=[[-30,40],[30,-40],[30,40],[-30,-40],[0,42],[0,-42],[32,0],[-32,0]][(slot+round)%8];me.x=p[0];me.z=p[1];me.yaw=Math.atan2(p[0],p[1])}deaths=0;inv=0;me.y=vy=0;crouch=false;say('',1)}
 function hidden(x,z,e){
@@ -294,12 +313,13 @@ function setPeer(i,p){
   let o=others.get(i);
   if(!o){
     const tr=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffe27a}));tr.frustumCulled=false;tr.visible=false;scene.add(tr);
-    o={gr:Math.max(0,...(p.gr||[]).map(q=>q[0])),i,p,g:copy(),dc:copy(),tag:allyTag(p.nm||'味方'),nm:p.nm,tr,shot:p.f&&p.f.n,kill:p.k&&p.k.n,dh:p.dh&&p.dh.n};others.set(i,o);
+    o={bx:Math.max(0,...(p.bx||[]).map(b=>b[0])),gr:Math.max(0,...(p.gr||[]).map(q=>q[0])),i,p,g:copy(),dc:copy(),tag:allyTag(p.nm||'味方'),nm:p.nm,tr,shot:p.f&&p.f.n,kill:p.k&&p.k.n,dh:p.dh&&p.dh.n};others.set(i,o);
     o.g.position.set(+p.x||0,0,+p.z||0);
   }
   if(o.nm!==p.nm){scene.remove(o.tag);o.nm=p.nm;o.tag=allyTag(p.nm||'味方')}
   o.p=p;
   (p.gr||[]).forEach(q=>{if(q[0]>o.gr&&q[7]===round){o.gr=q[0];addNade(q,i)}});
+  (p.bx||[]).forEach(b=>{if(b[0]>o.bx){o.bx=b[0];const n=nades.find(n=>n.id===b[0]&&n.owner===i);if(n){n.m.position.set(b[1],b[2],b[3]);nades.splice(nades.indexOf(n),1);explode(n)}}});
 }
 function dropPeer(i){const o=others.get(i);if(o){scene.remove(o.g,o.dc,o.tr,o.tag);others.delete(i)}}
 function rules(){
@@ -358,7 +378,7 @@ cv.onpointerdown=e=>{const p=P(e);{lookId=e.pointerId;cv.setPointerCapture(lookI
 cv.onpointermove=e=>{if(e.pointerId!==lookId)return;const p=P(e);const z=cam.fov/65;me.yaw-=(p.x-lx)*.0045*z;me.pitch=Math.max(-1,Math.min(1,me.pitch-(p.y-ly)*.0035*z));lx=p.x;ly=p.y};
 cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerId===lookId)lookId=null};
 const keys={};
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=1;if(!e.repeat&&e.code==='KeyV')jump();if(!e.repeat&&e.code==='KeyC')squat();if(!e.repeat&&e.code==='KeyQ')toggleScope();if(!e.repeat&&e.code==='KeyE')placeDecoy();if(!e.repeat&&e.code==='KeyG')throwNade();if(e.code==='Space'){e.preventDefault();fire()}});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=1;if(!e.repeat&&e.code==='KeyV')jump();if(!e.repeat&&e.code==='KeyC')squat();if(!e.repeat&&e.code==='KeyQ')toggleScope();if(!e.repeat&&e.code==='KeyE')placeDecoy();if(!e.repeat&&e.code==='KeyG')throwNade();if(!e.repeat&&e.code==='KeyF')detonate();if(e.code==='Space'){e.preventDefault();fire()}});
 addEventListener('keyup',e=>keys[e.code]=0);
 
 addEventListener('error',e=>{$('note').textContent=$('sonar').textContent='エラー: '+e.message+' ('+e.lineno+')';$('sonar').style.visibility='visible'});
@@ -408,10 +428,12 @@ function loop(now){
   if(ping)$('dir').style.transform=`rotate(${Math.atan2(target.position.x-me.x,me.z-target.position.z)+me.yaw}rad)`;
   $('sonar').textContent=ping?'相手の方向を表示中':`方向表示まで ${Math.ceil(left/1000)}秒`;
   stepNades(dt,now);
-  const wait=`${Math.ceil((reload-now)/1000)}秒`,stock=ammo?`手榴弾 ×${ammo}`:wait;
+  const wait=reload?`${Math.ceil((reload-now)/1000)}秒`:'爆発待ち',stock=ammo?`手榴弾 ×${ammo}`:wait;
   $('fire').textContent=role?(ammo?`投げる×${ammo}`:wait):'撃つ';
   $('fire').disabled=!editing&&(over||dead||(role?!ammo:now<cool));
   $('nade').textContent=stock;$('nade').disabled=!editing&&!ammo;$('nade').style.visibility=role&&!editing?'hidden':'';
+  const set=placed().length;
+  $('det').textContent=`爆発 ${set}`;$('det').disabled=!editing&&(!set||over||dead);$('det').style.visibility=role||editing?'':'hidden';
   $('roleBtn').hidden=linked&&G.on;$('roleBtn').textContent=`役: ${role?'ボマー':'スナイパー'}(押して変更)`;
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
   const t=team(slot),n=others.size+1;
