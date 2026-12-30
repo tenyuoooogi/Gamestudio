@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v16</title>
+<title>一発勝負スナイパー v20</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -42,7 +42,8 @@ canvas{position:fixed;inset:0;display:block}
 #pad{left:calc(var(--l) + 18px);width:var(--ps,144px);height:var(--ps,144px);background:var(--panel);clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}
 #pad span{position:absolute;font-size:18px;transform:translate(-50%,-50%);pointer-events:none}
 #fire{right:calc(var(--r) + 28px);width:var(--fs,92px);height:var(--fs,92px);border-radius:50%;border:3px solid var(--ink);background:var(--fire);color:var(--ink);font:700 22px inherit}
-#fire:disabled{background:var(--panel)}
+#fire.off{background:var(--panel)}
+#fire.aim{box-shadow:0 0 0 8px #fff5}
 #modes{margin-top:4px}#modes button{pointer-events:auto;font:700 12px inherit;color:var(--ink);background:var(--panel);border:1px solid var(--ink);border-radius:14px;padding:5px 12px;margin:0 3px}#modes button.on{background:var(--ink);color:#1c272c}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 *{touch-action:none}
@@ -60,12 +61,15 @@ canvas{position:fixed;inset:0;display:block}
 #teams>div:first-child{grid-column:1/-1}
 #nade{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 108px + var(--fs,92px))}
 #det{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 108px + var(--fs,92px));background:#b03a12}
+#specBtn{pointer-events:auto;font:700 14px system-ui;color:#fff;background:var(--panel);border:1px solid #fff;border-radius:16px;padding:7px 18px;margin-top:4px}
 #roleBtn{pointer-events:auto;font:700 12px system-ui;color:#1c272c;background:#f2c200;border:0;border-radius:14px;padding:6px 14px;margin:4px}
+#wait{position:fixed;left:42%;bottom:calc(var(--b) + 10px);transform:translateX(-50%);width:180px;text-align:center;background:#f2c200;color:#1c272c;border-radius:12px;padding:8px;font-size:12px;font-weight:700;pointer-events:none}
+#wait b{display:block;font-size:22px}
 </style>
 </head>
 <body>
 <div id="g">
-<div id="lens"></div><div id="dir"><span>▲</span></div><div id="top"><div id="score">練習中</div><div id="status">接続しています…</div><div id="modes"><button data-m="0">復活なし</button><button data-m="1">3回復活</button><button data-m="2">バトロワ</button><button id="mapBtn"></button></div><button id="roleBtn"></button><button id="startBtn" hidden>開始</button><div id="sonar"></div></div>
+<div id="lens"></div><div id="dir"><span>▲</span></div><div id="top"><div id="score">練習中</div><div id="status">接続しています…</div><div id="modes"><button data-m="0">復活なし</button><button data-m="1">3回復活</button><button data-m="2">バトロワ</button><button id="mapBtn"></button></div><button id="roleBtn"></button><button id="specBtn" hidden></button><button id="startBtn" hidden>開始</button><div id="sonar"></div></div>
 <svg id="aim" viewBox="-75 -75 150 150" fill="none" stroke="#000" stroke-width="1.5">
 <circle r="60"/><path d="M-72 0H-8M8 0H72M0-72V-8M0 8V72"/><circle r="1.8" fill="#f22" stroke="none"/></svg>
 <div id="msg"></div><div id="flash"></div>
@@ -73,8 +77,8 @@ canvas{position:fixed;inset:0;display:block}
 <button id="fire">撃つ</button>
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button><button class="act" id="nade">手榴弾</button><button class="act" id="det">爆発</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
-<div id="teams" hidden></div><div id="killer"></div><div id="result" hidden></div>
-<div id="lobby"><h2>一発勝負スナイパー <small>v16</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
+<div id="teams" hidden></div><div id="killer"></div><div id="wait" hidden><b>開始待ち</b><span></span></div><div id="result" hidden></div>
+<div id="lobby"><h2>一発勝負スナイパー <small>v20</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -125,6 +129,22 @@ let map=0;
 const OFFSETS=[];
 for(let x=-8;x<=8;x++)for(let z=-8;z<=8;z++)OFFSETS.push([x,z]);
 OFFSETS.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
+const pads=[],padGeo=new THREE.CylinderGeometry(1.1,1.1,.14,24);
+function placePads(){
+  pads.splice(0).forEach(p=>scene.remove(p.m));
+  const want=map===3?[[-12,0],[10,24],[-20,32],[26,-10]]:[[-12,2],[5,15]];
+  want.forEach(([wx,wz])=>{
+    for(const [dx,dz] of OFFSETS){
+      const x=wx+dx,z=wz+dz;
+      if(Math.abs(x)>(MAPS[map].w||30)/2-2||Math.abs(z)>(map===3?43:20))continue;
+      if([[x,z],[-x,-z]].some(([a,b])=>blocks.some(o=>Math.abs(a-o.x)<o.w+1.4&&Math.abs(b-o.z)<o.d+1.4)))continue;
+      for(const [a,b] of [[x,z],[-x,-z]]){
+        const m=new THREE.Mesh(padGeo,new THREE.MeshLambertMaterial({color:0x19e0c8,emissive:0x0a6b60}));m.position.set(a,.08,b);scene.add(m);pads.push({x:a,z:b,m});
+      }
+      break;
+    }
+  });
+}
 function loadMap(i){
   map=MAPS[i]?i:0;
   solids.splice(BASE[0]).forEach(m=>scene.remove(m));blocks.length=BASE[1];
@@ -146,6 +166,7 @@ function loadMap(i){
       if(ok){moved.forEach(([x,z,bw,bd,h,c])=>{box(x,z,bw,bd,h,c);if(x||z)box(-x,-z,bw,bd,h,c)});break}
     }
   });
+  placePads();
   floor.material.color.set(MAPS[map].floor);
 }
 loadMap(0);
@@ -161,8 +182,8 @@ const tracer=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMateri
 
 const me={x:0,z:22,yaw:0,pitch:0,y:0,eye:1.6};
 let vy=0,crouch=false;
-function jump(){if(dead||over||full||vy!==0||performance.now()<stun)return;crouch=false;vy=5.6}
-function squat(){if(!dead&&!over&&!full&&vy===0)crouch=!crouch}
+function jump(){if(dead||locked()||full||vy!==0||performance.now()<stun)return;crouch=false;vy=5.6}
+function squat(){if(!dead&&!locked()&&!full&&vy===0)crouch=!crouch}
 $('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
 $('crouch').addEventListener('pointerdown',e=>{e.preventDefault();squat()});
 let layout={},editing=false,sel=null,drag=null;
@@ -221,6 +242,7 @@ const od=o=>cur(o)?+o.p.d||0:0;
 const out=o=>od(o)>=lives(o.i);
 const foes=()=>[...others].filter(([i,o])=>team(i)!==team(slot)&&!out(o)).map(e=>e[1]);
 const waiting=()=>linked&&!G.on;
+const locked=()=>over&&!waiting();
 const myState=()=>dead?1:performance.now()<inv?2:0;
 const me_=()=>({nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
 let stunPick=0,stun=0,role=0,ammo=1,reload=0,thrown=0,myNades=[],myBooms=[];
@@ -232,7 +254,7 @@ function addNade(q,owner){
   nades.push({id:q[0],sticky:q[8],stun:q[9],m,owner,v:[q[4],q[5],q[6]],t:3});
 }
 function throwNade(){
-  const now=performance.now();if(over||dead||ammo<1||now<thrown)return;
+  const now=performance.now();if(locked()||dead||ammo<1||now<thrown)return;
   thrown=now+400;ammo--;
   const c=Math.cos(me.pitch),q=[++seq,me.x,me.y+me.eye,me.z,-Math.sin(me.yaw)*c*12,Math.sin(me.pitch)*12+4,-Math.cos(me.yaw)*c*12].map(v=>+v.toFixed(2));
   q.push(round,role,role?0:stunPick);myNades=[...myNades,q].slice(-3);addNade(q,slot);push();
@@ -254,7 +276,7 @@ function explode(n){
   if(n.owner!==slot&&team(n.owner)!==team(slot)&&!over&&!dead&&performance.now()>inv&&(open(me.x,me.y+(crouch?.6:1),me.z)||open(me.x,me.y+me.eye,me.z))){if(n.stun){stun=performance.now()+2000;say('スタン! 2秒動けない',2000)}else hurt(n.owner,1)}
 }
 function stepNades(dt,now){
-  if(ammo===0&&!reload&&!(role&&placed().length))reload=now+8000;
+  if(ammo===0&&!reload&&!(role&&placed().length))reload=now+(!role&&stunPick?15000:8000);
   if(reload&&now>reload){ammo=maxAmmo();reload=0}
   for(let i=nades.length-1;i>=0;i--){
     const n=nades[i],p=n.m.position,v=n.v;
@@ -292,11 +314,25 @@ $('roleBtn').addEventListener('pointerdown',()=>{if(linked&&G.on)return;clearNad
   if(role){role=0;stunPick=0}else if(stunPick){role=1;stunPick=0}else stunPick=1;ammo=maxAmmo();reload=0;push()});
 const placed=()=>nades.filter(n=>n.owner===slot&&n.sticky);
 function detonate(){
-  const n=placed()[0];if(over||dead||!n)return;
+  const n=placed()[0];if(locked()||dead||!n)return;
   nades.splice(nades.indexOf(n),1);const p=n.m.position;
   myBooms=[...myBooms,[n.id,+p.x.toFixed(2),+p.y.toFixed(2),+p.z.toFixed(2)]].slice(-6);explode(n);push();
 }
 $('det').addEventListener('pointerdown',e=>{e.preventDefault();detonate()});
+let watch=0;
+$('specBtn').addEventListener('pointerdown',()=>watch++);
+function spectate(){
+  const on=linked&&G.on&&G.win===null&&dead&&deaths>=lives();
+  const alive=on?[...others].filter(([i,o])=>!out(o)):[],mates=alive.filter(([i])=>team(i)===team(slot));
+  const list=mates.length?mates:alive;
+  $('specBtn').hidden=!list.length;$('aim').style.display=list.length?'none':'';
+  if(!list.length)return;
+  const [i,o]=list[watch%list.length],g=o.g.position,yaw=+o.p.w||0;
+  const head=new THREE.Vector3(g.x,g.y+2,g.z),v=new THREE.Vector3(Math.sin(yaw)*4,1.2,Math.cos(yaw)*4),len=v.length();
+  scene.updateMatrixWorld();ray.set(head,v.normalize());const h=ray.intersectObjects(solids)[0];
+  cam.position.copy(head).addScaledVector(v,h&&h.distance<len?Math.max(.3,h.distance-.3):len);cam.rotation.set(-.25,yaw,0);
+  $('specBtn').textContent=`観戦中: ${nameOf(i)}${list.length>1?' ▶ 次の人':''}`;
+}
 function resetGear(){stun=0;ammo=maxAmmo()-(role?placed().length:0);reload=0;decoy=null;used=scoped=false;marker.visible=false}
 function newRound(){clearNades();resetGear();hp=3;by={};$('result').hidden=true;const s=team(slot)?-1:1;me.x=[-9,0,9,-4.5,4.5,-12,12,6][([...others.keys()].filter(i=>i<slot&&team(i)===team(slot)).length+round)%8]*s;me.z=22*s;me.yaw=team(slot)?Math.PI:0;me.pitch=0;over=dead=false;$('killer').textContent='';
   if(mode===2){const p=[[-30,40],[30,-40],[30,40],[-30,-40],[0,42],[0,-42],[32,0],[-32,0]][(slot+round)%8];me.x=p[0];me.z=p[1];me.yaw=Math.atan2(p[0],p[1])}deaths=0;inv=0;me.y=vy=0;crouch=false;say('',1)}
@@ -319,8 +355,8 @@ function respawn(){
   }
   resetGear();hp=3;dead=false;me.y=vy=0;crouch=false;inv=performance.now()+500;say('無敵',500);push();
 }
-function placeDecoy(){if(used||dead||over||vy!==0)return;used=true;decoy=[+me.x.toFixed(2),+me.z.toFixed(2),+me.yaw.toFixed(2),crouch?.65:1,round,++seq,+me.y.toFixed(2)];say('デコイを置いた',900);push()}
-function toggleScope(){if(!dead&&!over)scoped=!scoped}
+function placeDecoy(){if(used||dead||locked()||vy!==0)return;used=true;decoy=[+me.x.toFixed(2),+me.z.toFixed(2),+me.yaw.toFixed(2),crouch?.65:1,round,++seq,+me.y.toFixed(2)];say('デコイを置いた',900);push()}
+function toggleScope(){if(!dead&&!locked())scoped=!scoped}
 $('decoy').addEventListener('pointerdown',e=>{e.preventDefault();placeDecoy()});
 $('scopeBtn').addEventListener('pointerdown',e=>{e.preventDefault();toggleScope()});
 function change(m,mp){if(linked&&(!host||G.on))return;mp=m===2?3:mp===3?0:mp;mode=m;loadMap(mp);G.mode=m;G.map=map;G.sc=[];if(!linked)round++;newRound();push()}
@@ -378,7 +414,7 @@ function rules(){
 const ray=new THREE.Raycaster();
 function fire(){
   if(role)return throwNade();
-  const now=performance.now();if(over||dead||now<cool)return;
+  const now=performance.now();if(locked()||dead||now<cool)return;
   cool=now+1500;$('flash').style.opacity=.7;setTimeout(()=>$('flash').style.opacity=0,70);
   scene.updateMatrixWorld();ray.setFromCamera({x:0,y:0},cam);
   const targets=[...solids,...(enemy.visible?[enemy]:[])];
@@ -394,7 +430,21 @@ function fire(){
   shot={n:++shotN,a:[me.x,me.y+me.eye-.2,me.z],b:[end.x,end.y,end.z].map(v=>+v.toFixed(1))};
   me.pitch=Math.min(1,me.pitch+.035);push();
 }
-$('fire').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+// 押したままなぞると照準が動き、指を離すと撃つ
+let aimId=null,ax=0,ay=0;
+const fb=$('fire');
+fb.addEventListener('pointerdown',e=>{e.preventDefault();aimId=e.pointerId;fb.setPointerCapture(aimId);const p=P(e);ax=p.x;ay=p.y;fb.classList.add('aim')});
+fb.addEventListener('pointermove',e=>{
+  if(e.pointerId!==aimId)return;
+  const p=P(e),z=cam.fov/65;me.yaw-=(p.x-ax)*.0045*z;me.pitch=Math.max(-1,Math.min(1,me.pitch-(p.y-ay)*.0035*z));ax=p.x;ay=p.y;
+});
+const release=(e,shoot)=>{
+  if(e.pointerId!==aimId)return;
+  aimId=null;fb.classList.remove('aim');
+  if(shoot){cam.rotation.set(me.pitch,me.yaw,0);cam.updateMatrixWorld();fire()}
+};
+fb.addEventListener('pointerup',e=>release(e,true));
+fb.addEventListener('pointercancel',e=>release(e,false));
 
 let mx=0,my=0,padId=null,lookId=null,lx=0,ly=0;
 const pad=$('pad');
@@ -431,7 +481,9 @@ function loop(now){
   me.eye+=((crouch?1:1.6)-me.eye)*Math.min(1,dt*14);
   $('crouch').classList.toggle('on',crouch);
   cam.position.set(me.x,me.y+me.eye,me.z);cam.rotation.set(me.pitch,me.yaw,0);
-  if(dead||over)scoped=false;
+  if(!dead&&(!over||waiting())&&now>stun&&vy===0&&me.y<.05&&pads.some(p=>Math.hypot(me.x-p.x,me.z-p.z)<1.1)){vy=10;crouch=false;me.y=.06}
+  spectate();
+  if(dead||locked())scoped=false;
   const fov=cam.fov+((scoped?22:65)-cam.fov)*Math.min(1,dt*14);if(Math.abs(fov-cam.fov)>.01){cam.fov=fov;cam.updateProjectionMatrix()}
   $('lens').style.display=scoped?'block':'none';$('scopeBtn').classList.toggle('on',scoped);
   $('decoy').disabled=!editing&&used;$('mapBtn').textContent='マップ: '+MAPS[map].name;
@@ -459,10 +511,10 @@ function loop(now){
   stepNades(dt,now);
   const wait=reload?`${Math.ceil((reload-now)/1000)}秒`:'爆発待ち',stock=ammo?`${stunPick?'スタン':'手榴弾'} ×${ammo}`:wait;
   $('fire').textContent=role?(ammo?`投げる×${ammo}`:wait):'撃つ';
-  $('fire').disabled=!editing&&(over||dead||(role?!ammo:now<cool));
+  $('fire').classList.toggle('off',!editing&&(locked()||dead||(role?!ammo:now<cool)));
   $('nade').textContent=stock;$('nade').disabled=!editing&&!ammo;$('nade').style.visibility=role&&!editing?'hidden':'';
   const set=placed().length;
-  $('det').textContent=`爆発 ${set}`;$('det').disabled=!editing&&(!set||over||dead);$('det').style.visibility=role||editing?'':'hidden';
+  $('det').textContent=`爆発 ${set}`;$('det').disabled=!editing&&(!set||locked()||dead);$('det').style.visibility=role||editing?'':'hidden';
   $('roleBtn').hidden=linked&&G.on;$('roleBtn').textContent=`役: ${role?'ボマー':stunPick?'スナイパー+スタン':'スナイパー+手榴弾'}(押して変更)`;
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
   const t=team(slot),n=others.size+1;
@@ -472,6 +524,9 @@ function loop(now){
   $('startBtn').hidden=!(linked&&host&&!G.on&&others.size);
   document.querySelectorAll('#modes button[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m===mode));
   ui();
+  if(waiting()&&dead){dead=false;hp=3}
+  $('wait').hidden=!waiting()||!$('result').hidden||editing;
+  $('wait').lastChild.textContent=host?(others.size?'上の「開始」を押してね':'参加者を待っています'):'ホストの開始待ち(練習OK)';
   if(now-sent>66){sent=now;push()}
   gl.render(scene,cam);
 }
