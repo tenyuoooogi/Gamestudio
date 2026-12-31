@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v20</title>
+<title>一発勝負スナイパー v21</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -78,7 +78,7 @@ canvas{position:fixed;inset:0;display:block}
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button><button class="act" id="nade">手榴弾</button><button class="act" id="det">爆発</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
 <div id="teams" hidden></div><div id="killer"></div><div id="wait" hidden><b>開始待ち</b><span></span></div><div id="result" hidden></div>
-<div id="lobby"><h2>一発勝負スナイパー <small>v20</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
+<div id="lobby"><h2>一発勝負スナイパー <small>v21</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -244,7 +244,8 @@ const foes=()=>[...others].filter(([i,o])=>team(i)!==team(slot)&&!out(o)).map(e=
 const waiting=()=>linked&&!G.on;
 const locked=()=>over&&!waiting();
 const myState=()=>dead?1:performance.now()<inv?2:0;
-const me_=()=>({nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
+let hitNote=null;
+const me_=()=>({hb:hitNote,nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
 let stunPick=0,stun=0,role=0,ammo=1,reload=0,thrown=0,myNades=[],myBooms=[];
 const nades=[],booms=[];
 const maxAmmo=()=>role?3:1;
@@ -273,10 +274,10 @@ function explode(n){
   // 爆風は遮蔽物で防げる
   const open=(x,y,z)=>{const a=new THREE.Vector3(p.x,p.y+.3,p.z),v=new THREE.Vector3(x,y,z).sub(a),d=v.length();if(d>4)return false;ray.set(a,v.normalize());const h=ray.intersectObjects(solids)[0];return !h||h.distance>d};
   if(!linked){if(open(enemy.position.x,1,enemy.position.z))say(n.stun?'スタン命中!':'爆発命中!',900);return}
-  if(n.owner!==slot&&team(n.owner)!==team(slot)&&!over&&!dead&&performance.now()>inv&&(open(me.x,me.y+(crouch?.6:1),me.z)||open(me.x,me.y+me.eye,me.z))){if(n.stun){stun=performance.now()+2000;say('スタン! 2秒動けない',2000)}else hurt(n.owner,1)}
+  if(n.owner!==slot&&team(n.owner)!==team(slot)&&!over&&!dead&&performance.now()>inv&&(open(me.x,me.y+(crouch?.6:1),me.z)||open(me.x,me.y+me.eye,me.z))){hitNote=[++seq,n.owner,n.stun?1:0,!n.stun&&hp<=1?1:0];if(n.stun){stun=performance.now()+2000;say('スタン! 2秒動けない',2000);push()}else hurt(n.owner,1)}
 }
 function stepNades(dt,now){
-  if(ammo===0&&!reload&&!(role&&placed().length))reload=now+(!role&&stunPick?15000:8000);
+  if(ammo===0&&!reload&&!(role&&placed().length))reload=now+(role?6000:stunPick?15000:8000);
   if(reload&&now>reload){ammo=maxAmmo();reload=0}
   for(let i=nades.length-1;i>=0;i--){
     const n=nades[i],p=n.m.position,v=n.v;
@@ -356,7 +357,7 @@ function respawn(){
   resetGear();hp=3;dead=false;me.y=vy=0;crouch=false;inv=performance.now()+500;say('無敵',500);push();
 }
 function placeDecoy(){if(used||dead||locked()||vy!==0)return;used=true;decoy=[+me.x.toFixed(2),+me.z.toFixed(2),+me.yaw.toFixed(2),crouch?.65:1,round,++seq,+me.y.toFixed(2)];say('デコイを置いた',900);push()}
-function toggleScope(){if(!dead&&!locked())scoped=!scoped}
+function toggleScope(){if(role)return;if(!dead&&!locked())scoped=!scoped}
 $('decoy').addEventListener('pointerdown',e=>{e.preventDefault();placeDecoy()});
 $('scopeBtn').addEventListener('pointerdown',e=>{e.preventDefault();toggleScope()});
 function change(m,mp){if(linked&&(!host||G.on))return;mp=m===2?3:mp===3?0:mp;mode=m;loadMap(mp);G.mode=m;G.map=map;G.sc=[];if(!linked)round++;newRound();push()}
@@ -374,15 +375,20 @@ function allyTag(name){
   const m=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,fog:false,sizeAttenuation:false}));
   m.scale.set(.13,.08,1);m.renderOrder=10;m.visible=false;scene.add(m);return m;
 }
+function hitNotice(o,i,p){
+  const h=p.hb;if(!h||h[0]===o.hb)return;o.hb=h[0];
+  if(h[1]===slot)say(`${nameOf(i)} に${h[2]?'スタン命中!':h[3]?'爆弾命中、倒した!':'爆弾命中!'}`,1800);
+}
 function setPeer(i,p){
   let o=others.get(i);
   if(!o){
     const tr=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffe27a}));tr.frustumCulled=false;tr.visible=false;scene.add(tr);
-    o={bx:Math.max(0,...(p.bx||[]).map(b=>b[0])),gr:Math.max(0,...(p.gr||[]).map(q=>q[0])),i,p,g:copy(),dc:copy(),tag:allyTag(p.nm||'味方'),nm:p.nm,tr,shot:p.f&&p.f.n,kill:p.k&&p.k.n,dh:p.dh&&p.dh.n};others.set(i,o);
+    o={hb:p.hb&&p.hb[0],bx:Math.max(0,...(p.bx||[]).map(b=>b[0])),gr:Math.max(0,...(p.gr||[]).map(q=>q[0])),i,p,g:copy(),dc:copy(),tag:allyTag(p.nm||'味方'),nm:p.nm,tr,shot:p.f&&p.f.n,kill:p.k&&p.k.n,dh:p.dh&&p.dh.n};others.set(i,o);
     o.g.position.set(+p.x||0,0,+p.z||0);
   }
   if(o.nm!==p.nm){scene.remove(o.tag);o.nm=p.nm;o.tag=allyTag(p.nm||'味方')}
   o.p=p;
+  hitNotice(o,i,p);
   (p.gr||[]).forEach(q=>{if(q[0]>o.gr&&q[7]===round){o.gr=q[0];addNade(q,i)}});
   (p.bx||[]).forEach(b=>{if(b[0]>o.bx){o.bx=b[0];const n=nades.find(n=>n.id===b[0]&&n.owner===i);if(n){n.m.position.set(b[1],b[2],b[3]);nades.splice(nades.indexOf(n),1);explode(n)}}});
 }
@@ -515,6 +521,9 @@ function loop(now){
   $('nade').textContent=stock;$('nade').disabled=!editing&&!ammo;$('nade').style.visibility=role&&!editing?'hidden':'';
   const set=placed().length;
   $('det').textContent=`爆発 ${set}`;$('det').disabled=!editing&&(!set||locked()||dead);$('det').style.visibility=role||editing?'':'hidden';
+  if(linked&&G.on&&editing)$('gear').onclick();
+  $('gear').hidden=linked&&G.on;
+  $('scopeBtn').style.visibility=role&&!editing?'hidden':'';
   $('roleBtn').hidden=linked&&G.on;$('roleBtn').textContent=`役: ${role?'ボマー':stunPick?'スナイパー+スタン':'スナイパー+手榴弾'}(押して変更)`;
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
   const t=team(slot),n=others.size+1;
