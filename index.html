@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>一発勝負スナイパー v21</title>
+<title>一発勝負スナイパー v22</title>
 <meta name="claude:search" content="2人で遊ぶ一人称視点のスナイパー対戦ゲーム。長方形の3Dマップで障害物に隠れながら移動し、1発当てれば勝ち。スマホのタッチ操作に対応した1対1のFPS。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <style>
@@ -62,6 +62,8 @@ canvas{position:fixed;inset:0;display:block}
 #nade{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 108px + var(--fs,92px))}
 #det{right:calc(var(--r) + 28px);bottom:calc(var(--b) + 108px + var(--fs,92px));background:#b03a12}
 #specBtn{pointer-events:auto;font:700 14px system-ui;color:#fff;background:var(--panel);border:1px solid #fff;border-radius:16px;padding:7px 18px;margin-top:4px}
+#foehp{position:fixed;left:calc(var(--l) + 8px);top:6px;font-size:11px;line-height:1.35;white-space:pre;opacity:.6;pointer-events:none;text-shadow:0 1px 2px #000}
+#foehp i{font-style:normal;color:#ff4d5e;font-size:13px}
 #roleBtn{pointer-events:auto;font:700 12px system-ui;color:#1c272c;background:#f2c200;border:0;border-radius:14px;padding:6px 14px;margin:4px}
 #wait{position:fixed;left:42%;bottom:calc(var(--b) + 10px);transform:translateX(-50%);width:180px;text-align:center;background:#f2c200;color:#1c272c;border-radius:12px;padding:8px;font-size:12px;font-weight:700;pointer-events:none}
 #wait b{display:block;font-size:22px}
@@ -77,8 +79,8 @@ canvas{position:fixed;inset:0;display:block}
 <button id="fire">撃つ</button>
 <button class="act" id="jump">ジャンプ</button><button class="act" id="crouch">しゃがむ</button><button class="act" id="nade">手榴弾</button><button class="act" id="det">爆発</button>
 <button class="act" id="scopeBtn">スコープ</button><button class="act" id="decoy">デコイ</button>
-<div id="teams" hidden></div><div id="killer"></div><div id="wait" hidden><b>開始待ち</b><span></span></div><div id="result" hidden></div>
-<div id="lobby"><h2>一発勝負スナイパー <small>v21</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
+<div id="teams" hidden></div><div id="foehp"></div><div id="killer"></div><div id="wait" hidden><b>開始待ち</b><span></span></div><div id="result" hidden></div>
+<div id="lobby"><h2>一発勝負スナイパー <small>v22</small></h2><input id="nm" maxlength="8" placeholder="あなたの名前"><button id="host">部屋を作る</button>
 <div><input id="num" inputmode="numeric" maxlength="6" placeholder="6桁の合言葉"> <button id="join">参加する</button></div>
 <div id="code"></div><button id="copy" hidden>招待リンクをコピー</button><div id="note"></div><button id="solo">閉じる(部屋に入る・練習する)</button></div>
 <button id="gear">設定</button>
@@ -245,7 +247,7 @@ const waiting=()=>linked&&!G.on;
 const locked=()=>over&&!waiting();
 const myState=()=>dead?1:performance.now()<inv?2:0;
 let hitNote=null;
-const me_=()=>({hb:hitNote,nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
+const me_=()=>({hp,hb:hitNote,nm,by,ro:role,gr:myNades,bx:myBooms,r:round,x:+me.x.toFixed(2),z:+me.z.toFixed(2),w:+me.yaw.toFixed(2),y:+me.y.toFixed(2),c:crouch?1:0,d:deaths,s:myState(),k:kill,f:shot,dc:decoy,dh:dh});
 let stunPick=0,stun=0,role=0,ammo=1,reload=0,thrown=0,myNades=[],myBooms=[];
 const nades=[],booms=[];
 const maxAmmo=()=>role?3:1;
@@ -523,6 +525,7 @@ function loop(now){
   $('det').textContent=`爆発 ${set}`;$('det').disabled=!editing&&(!set||locked()||dead);$('det').style.visibility=role||editing?'':'hidden';
   if(linked&&G.on&&editing)$('gear').onclick();
   $('gear').hidden=linked&&G.on;
+  foeHp();
   $('scopeBtn').style.visibility=role&&!editing?'hidden':'';
   $('roleBtn').hidden=linked&&G.on;$('roleBtn').textContent=`役: ${role?'ボマー':stunPick?'スナイパー+スタン':'スナイパー+手榴弾'}(押して変更)`;
   if(now>msgT){$('msg').textContent='';msgT=Infinity}
@@ -629,6 +632,15 @@ function ui(){
   tr(['名前','倒した','倒された'],'th');rows.sort((a,b)=>mode===2?b[2]-a[2]:a[1]-b[1]||b[2]-a[2]).forEach(r=>tr([mode===2?r[0]:`${r[1]?'B':'A'} ${r[0]}`,r[2],r[3]],'td'));
   const b=el('button','閉じる');b.onclick=()=>{closed=round;$('result').hidden=true};
   $('result').replaceChildren(el('b',w<0?'相打ち':mode===2?`${nameOf(w)} の勝利`:`${w?'B':'A'}チームの勝利`),table,b);
+}
+// 敵の体力(ハート)と残り復活回数。変わったときだけ作り直す
+let hpSig='';
+function foeHp(){
+  const rows=linked&&G.on?[...others].filter(([i])=>team(i)!==team(slot)).sort((a,b)=>a[0]-b[0]).map(([i,o])=>{
+    const gone=out(o),h=gone||(cur(o)&&o.p.s===1)?0:Math.max(0,Math.min(3,cur(o)&&o.p.hp!=null?o.p.hp:3));
+    return ['♥'.repeat(h)+'♡'.repeat(3-h),gone?'脱落':`復活${Math.max(0,lives(i)-1-od(o))}`,nameOf(i)]}):[];
+  const sig=JSON.stringify(rows);if(sig===hpSig)return;hpSig=sig;
+  $('foehp').replaceChildren(...rows.map(([hearts,left,name])=>{const d=document.createElement('div'),h=document.createElement('i');h.textContent=hearts;d.append(h,` ${left} ${name}`);return d}));
 }
 const newCode=()=>String(100000+Math.random()*900000|0);
 function named(){nm=$('nm').value.trim();if(!nm){note('先に名前を入れてください');return false}try{localStorage.setItem('nm',nm)}catch(e){}return true}
